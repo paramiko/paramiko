@@ -2,6 +2,9 @@
 Changelog
 =========
 
+- :support:`2527` Use Cryptography instead of PyNaCl for Ed25519 keys, and
+  drop the ``pynacl`` dependency. ``Ed25519Key.verifying_key`` is now a
+  Cryptography ``Ed25519PublicKey`` instead of a ``nacl.signing.VerifyKey``.
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
