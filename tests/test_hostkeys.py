@@ -83,6 +83,22 @@ class HostKeysTest(unittest.TestCase):
         ).upper()
         self.assertEqual(b"E6684DB30E109B67B70FF1DC5C7F1363", fp)
 
+    def test_load_combined_hostnames_is_idempotent(self):
+        key = paramiko.RSAKey(data=decodebytes(keyblob))
+        line = "host1.example.com,host2.example.com ssh-rsa {}\n".format(
+            key.get_base64()
+        )
+        with open("hostfile.combined.temp", "w") as f:
+            f.write(line)
+        try:
+            hostdict = paramiko.HostKeys()
+            hostdict.load("hostfile.combined.temp")
+            hostdict.load("hostfile.combined.temp")
+            self.assertEqual(1, len(hostdict["host1.example.com"]))
+            self.assertEqual(1, len(hostdict["host2.example.com"]))
+        finally:
+            os.unlink("hostfile.combined.temp")
+
     def test_add(self):
         hostdict = paramiko.HostKeys("hostfile.temp")
         hh = "|1|BMsIC6cUIP2zBuXR3t2LRcJYjzM=|hpkJMysjTk/+zzUUzxQEa2ieq6c="
