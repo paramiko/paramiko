@@ -168,3 +168,60 @@ class AgentKey_:
         key = AgentKey(agent=Mock(), blob=b"irrelephant")
         assert key.inner_key is None
         assert key.public_blob is None
+
+    @mark.parametrize(
+        "key_type,body",
+        [
+            ("ssh-rsa", b"garbage-not-a-valid-rsa-key"),
+            ("ssh-ed25519", b"\x00" * 10),
+            ("ecdsa-sha2-nistp256", b"\x00" * 10),
+        ],
+        ids=["ssh-rsa", "ssh-ed25519", "ecdsa-sha2-nistp256"],
+    )
+    def malformed_known_type_blob_degrades_to_no_inner_key(
+        self, key_type, body
+    ):
+        # Sibling gap of #2462: that fix only caught UnknownKeyType, so a
+        # known type with a malformed blob still exploded out of
+        # AgentKey.__init__ (ValueError from the RSA/Ed25519 constructors,
+        # SSHException from the ECDSA curve check) and killed the whole
+        # agent key listing in Agent._connect. It must degrade to
+        # inner_key=None instead, like an unknown key type does.
+        blob = Message()
+        blob.add_string(key_type)
+        blob.add_string(body)
+        key = AgentKey(agent=Mock(), blob=bytes(blob))
+        assert key.inner_key is None
+        assert key.get_name() == key_type
+        # asbytes() falls back to the raw blob when there is no inner key
+        assert key.asbytes() == bytes(blob)
+        # get_bits() falls back to the superclass default, not an explosion
+        assert key.get_bits() == 0
+
+    def connect_survives_a_malformed_key_among_good_ones(self, keys):
+        # End-to-end consequence of the above: one bad key in the agent's
+        # answer must not prevent the good keys from loading.
+        from paramiko.agent import AgentSSH, SSH2_AGENT_IDENTITIES_ANSWER
+
+        good_blob = keys.pkey.asbytes()
+        bad_blob = Message()
+        bad_blob.add_string("ssh-rsa")
+        bad_blob.add_string(b"garbage-not-a-valid-rsa-key")
+        answer = Message()
+        answer.add_int(2)
+        answer.add_string(good_blob)
+        answer.add_string("good-key")
+        answer.add_string(bytes(bad_blob))
+        answer.add_string("bad-key")
+
+        class FakeAgent(AgentSSH):
+            def _send_message(self, msg):
+                answer.rewind()
+                return SSH2_AGENT_IDENTITIES_ANSWER, answer
+
+        agent = FakeAgent()
+        agent._connect(Mock())
+        assert len(agent.get_keys()) == 2
+        assert agent.get_keys()[0].inner_key is not None
+        assert agent.get_keys()[1].inner_key is None
+        assert agent.get_keys()[1].comment == "bad-key"
