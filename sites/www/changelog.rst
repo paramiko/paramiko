@@ -18,6 +18,12 @@ Changelog
 
   Thanks to all the folks who submitted variations on this bug and potential
   fixes.
+- :bug:`2462` Follow-up: ``AgentKey`` still exploded when the agent handed it
+  a known key type with a malformed blob (e.g. truncated/corrupt key
+  material), since only ``UnknownKeyType`` was caught while deriving
+  ``inner_key``; ``ValueError``/``SSHException`` from the key constructors
+  now degrade to ``inner_key=None`` as well, so one bad key no longer
+  prevents the rest of the agent's keys from loading.
 - :bug:`2628` The SHA2 transition left ``RSAKey.sign_ssh_data`` incorrectly
   trying to look up its default signature algorithm via the key type's name
   string, which is still ``"ssh-rsa"``, and thus no longer a valid/implemented

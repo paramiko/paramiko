@@ -449,8 +449,13 @@ class AgentKey(PKey):
             self.inner_key = PKey.from_type_string(
                 key_type=self.name, key_bytes=blob
             )
-        except UnknownKeyType:
+        except (UnknownKeyType, SSHException, ValueError):
             # Log, but don't explode, since inner_key is a best-effort thing.
+            # Besides unknown key types (#2462), a known type with a malformed
+            # blob (e.g. truncated/corrupt key material from a buggy agent)
+            # raises ValueError/SSHException out of the key constructors;
+            # that must degrade to inner_key=None as well, or Agent._connect
+            # dies on the first bad key and no agent keys load at all.
             err = "Unable to derive inner_key for agent key of type {!r}"
             self.log(DEBUG, err.format(self.name))
 
