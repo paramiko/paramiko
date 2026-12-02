@@ -63,6 +63,7 @@ code; thus we strongly recommend you install the ``gmp`` development headers
 
     $ apt-get install libgmp-dev # or just apt
     $ yum install gmp-devel # or dnf
+    $ zypper install gmp-devel
     $ brew install gmp
 
 If you're unsure which version of math you've ended up with, a quick way to
