@@ -111,8 +111,9 @@ from paramiko.sftp import (
 from paramiko.common import io_sleep
 
 
-# TODO: I guess a real plugin system might be nice for future expansion...
-key_classes = [RSAKey, Ed25519Key, ECDSAKey]
+# TODO 6.0: remove this, asking callers to reference the new PKey.key_classes()
+# directly
+key_classes = PKey.key_classes()
 
 
 __author__ = "Jeff Forcier <jeff@bitprophet.org>"
