@@ -29,7 +29,7 @@ from binascii import unhexlify
 from hashlib import md5, sha256
 from io import RawIOBase
 from pathlib import Path
-from typing import NamedTuple, Optional, Union
+from typing import ClassVar, NamedTuple, Optional, Union
 
 import bcrypt
 from cryptography.hazmat.backends import default_backend
@@ -148,6 +148,19 @@ class PKey:
     _PRIVATE_KEY_FORMAT_OPENSSH = 2
     BEGIN_TAG = re.compile(r"^-{5}BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-{5}\s*$")
     END_TAG = re.compile(r"^-{5}END (RSA|EC|OPENSSH) PRIVATE KEY-{5}\s*$")
+
+    # Hint to mypy and friends that this class tree should have this/these
+    # classvars in 'em.
+    # TODO: we got any actual good 'abstract class attribute' and/or
+    # 'abstract classproperty' tools yet?
+    identity_suffix: ClassVar[str]
+
+    @property
+    def identity_filename(self) -> str:
+        """
+        The filename part of the key type's default IdentityFile path.
+        """
+        return f"id_{self.identity_suffix}"
 
     @staticmethod
     def from_path(path, password: Optional[str] = None):
