@@ -169,7 +169,9 @@ class PKey:
         """
         # TODO: alternately/also, a 'registry' using __init_subclass__? or a
         # 'real' plugin system library...
-        return set(cls.__subclasses__())
+        # TODO: filtering out AgentKey explicitly, as it's an odd duck. Be
+        # ideal to find something more elegant though?
+        return set(c for c in cls.__subclasses__() if c.__name__ != "AgentKey")
 
     @staticmethod
     def from_path(path, password: Optional[str] = None):
