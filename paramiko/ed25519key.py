@@ -16,15 +16,11 @@
 
 from typing import ClassVar, Union
 
-import bcrypt
 import nacl.signing
-from cryptography.hazmat.backends import default_backend
-from cryptography.hazmat.primitives.ciphers import Cipher
 
 from paramiko.message import Message
-from paramiko.pkey import OPENSSH_AUTH_MAGIC, PKey, _unpad_openssh
-from paramiko.ssh_exception import PasswordRequiredException, SSHException
-from paramiko.util import b
+from paramiko.pkey import PKey, _parse_openssh_private_key
+from paramiko.ssh_exception import SSHException
 
 
 class Ed25519Key(PKey):
@@ -69,78 +65,15 @@ class Ed25519Key(PKey):
             raise ValueError("need a key")
 
     def _parse_signing_key_data(self, data, password):
-        from paramiko.transport import Transport
-
-        # We may eventually want this to be usable for other key types, as
-        # OpenSSH moves to it, but for now this is just for Ed25519 keys.
-        # This format is described here:
-        # https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.key
-        # The description isn't totally complete, and I had to refer to the
-        # source for a full implementation.
-        message = Message(data)
-        if message.get_bytes(len(OPENSSH_AUTH_MAGIC)) != OPENSSH_AUTH_MAGIC:
-            raise SSHException("Invalid key")
-
-        ciphername = message.get_text()
-        kdfname = message.get_text()
-        kdfoptions = message.get_binary()
-        num_keys = message.get_int()
-
-        if kdfname == "none":
-            # kdfname of "none" must have an empty kdfoptions, the ciphername
-            # must be "none"
-            if kdfoptions or ciphername != "none":
-                raise SSHException("Invalid key")
-        elif kdfname == "bcrypt":
-            if not password:
-                raise PasswordRequiredException(
-                    "Private key file is encrypted"
-                )
-            kdf = Message(kdfoptions)
-            bcrypt_salt = kdf.get_binary()
-            bcrypt_rounds = kdf.get_int()
-        else:
-            raise SSHException("Invalid key")
-
-        if ciphername != "none" and ciphername not in Transport._cipher_info:
-            raise SSHException("Invalid key")
-
+        public_blobs, message = _parse_openssh_private_key(data, password)
         public_keys = []
-        for _ in range(num_keys):
-            pubkey = Message(message.get_binary())
+        for pubkey in public_blobs:
             if pubkey.get_text() != self.name:
                 raise SSHException("Invalid key")
             public_keys.append(pubkey.get_binary())
 
-        private_ciphertext = message.get_binary()
-        if ciphername == "none":
-            private_data = private_ciphertext
-        else:
-            cipher = Transport._cipher_info[ciphername]
-            key = bcrypt.kdf(
-                password=b(password),
-                salt=bcrypt_salt,
-                desired_key_bytes=cipher["key-size"] + cipher["block-size"],
-                rounds=bcrypt_rounds,
-                # We can't control how many rounds are on disk, so no sense
-                # warning about it.
-                ignore_few_rounds=True,
-            )
-            decryptor = Cipher(
-                cipher["class"](key[: cipher["key-size"]]),
-                cipher["mode"](key[cipher["key-size"] :]),
-                backend=default_backend(),
-            ).decryptor()
-            private_data = (
-                decryptor.update(private_ciphertext) + decryptor.finalize()
-            )
-
-        message = Message(_unpad_openssh(private_data))
-        if message.get_int() != message.get_int():
-            raise SSHException("Invalid key")
-
         signing_keys = []
-        for i in range(num_keys):
+        for i in range(len(public_keys)):
             if message.get_text() != self.name:
                 raise SSHException("Invalid key")
             # A copy of the public key, again, ignore.
