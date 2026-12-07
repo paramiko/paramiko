@@ -2,6 +2,18 @@
 Changelog
 =========
 
+- :bug:`2726` ``SSHConfig`` kept OpenSSH-style inline comments as part of
+  option values: ``User admin # backup`` parsed as ``admin # backup`` where
+  OpenSSH ``ssh -G`` returns ``admin``, and quoted values such as
+  ``User "ad # min" # tail`` retained both quotes and the trailing comment.
+  Only lines that were comments in their entirety were stripped.
+
+  Line values now go through a token-boundary comment stripper mirroring
+  OpenSSH's ``argv_split`` behavior: ``#`` starts a comment only at the start
+  of a value or directly after whitespace, is literal inside tokens
+  (``admin#frag``) and inside quotes, and everything from the comment marker
+  onwards is dropped. Reported by :user:`Aathi-27`, fixed by
+  :user:`inchang-ing`.
 - :release:`5.1.0 <2026-10-17>`
 - :release:`5.0.1 <2026-10-17>`
 - :bug:`2462` (w/ earlier fix attempts :issue:`2475` and :issue:`2465`) An API
