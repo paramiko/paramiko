@@ -99,6 +99,7 @@ class ECDSAKey(PKey):
     Representation of an ECDSA key which can be used to sign and verify SSH2
     data.
     """
+
     identity_suffix: ClassVar[str] = "ecdsa"
 
     _ECDSA_CURVES = _ECDSACurveSet(

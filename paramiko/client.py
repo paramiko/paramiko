@@ -727,13 +727,17 @@ class SSHClient(ClosingContextManager):
                 # ~/ssh/ is for windows
                 for directory in [".ssh", "ssh"]:
                     full_path = os.path.expanduser(
-                        "~/{}/{}".format(directory, key_class.identity_filename)
+                        "~/{}/{}".format(
+                            directory, key_class.identity_filename
+                        )
                     )
                     if os.path.isfile(full_path):
                         # TODO: only do this append if below did not run
                         keyfiles.append((key_class, full_path))
                         if os.path.isfile(full_path + "-cert.pub"):
-                            keyfiles.append((key_class, full_path + "-cert.pub"))
+                            keyfiles.append(
+                                (key_class, full_path + "-cert.pub")
+                            )
 
             if not look_for_keys:
                 keyfiles = []
