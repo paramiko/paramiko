@@ -79,6 +79,88 @@ def _unpad_openssh(data):
     return data[:-padding_length]
 
 
+def _parse_openssh_private_key(data, password):
+    """
+    Decode an ``openssh-key-v1`` private key container, decrypting if needed.
+
+    The format is described in
+    https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.key,
+    though that description isn't totally complete and OpenSSH's source is
+    the final word.
+
+    :param bytes data: the base64-decoded key file body.
+    :param str password: optional password, required if the key is encrypted.
+
+    :returns:
+        A ``(public_keys, private)`` tuple. ``public_keys`` is a list holding a
+        `.Message` for each (unencrypted) public key blob in the container;
+        ``private`` is a `.Message` over the decrypted private section,
+        positioned at the first private key (i.e. just past the checkints).
+        Interpreting the keys themselves is left to the caller.
+
+    :raises: `.PasswordRequiredException` if the key is encrypted and no
+        ``password`` was given.
+    :raises: `.SSHException` if the container is malformed.
+    """
+    from paramiko.transport import Transport
+
+    message = Message(data)
+    if message.get_bytes(len(OPENSSH_AUTH_MAGIC)) != OPENSSH_AUTH_MAGIC:
+        raise SSHException("Invalid key")
+
+    ciphername = message.get_text()
+    kdfname = message.get_text()
+    kdfoptions = message.get_binary()
+    num_keys = message.get_int()
+
+    if kdfname == "none":
+        # kdfname of "none" must have an empty kdfoptions, the ciphername
+        # must be "none"
+        if kdfoptions or ciphername != "none":
+            raise SSHException("Invalid key")
+    elif kdfname == "bcrypt":
+        if not password:
+            raise PasswordRequiredException("Private key file is encrypted")
+        kdf = Message(kdfoptions)
+        bcrypt_salt = kdf.get_binary()
+        bcrypt_rounds = kdf.get_int()
+    else:
+        raise SSHException("Invalid key")
+
+    if ciphername != "none" and ciphername not in Transport._cipher_info:
+        raise SSHException("Invalid key")
+
+    public_keys = [Message(message.get_binary()) for _ in range(num_keys)]
+
+    private_ciphertext = message.get_binary()
+    if ciphername == "none":
+        private_data = private_ciphertext
+    else:
+        cipher = Transport._cipher_info[ciphername]
+        key = bcrypt.kdf(
+            password=b(password),
+            salt=bcrypt_salt,
+            desired_key_bytes=cipher["key-size"] + cipher["block-size"],
+            rounds=bcrypt_rounds,
+            # We can't control how many rounds are on disk, so no sense
+            # warning about it.
+            ignore_few_rounds=True,
+        )
+        decryptor = Cipher(
+            cipher["class"](key[: cipher["key-size"]]),
+            cipher["mode"](key[cipher["key-size"] :]),
+            backend=default_backend(),
+        ).decryptor()
+        private_data = (
+            decryptor.update(private_ciphertext) + decryptor.finalize()
+        )
+
+    private = Message(_unpad_openssh(private_data))
+    if private.get_int() != private.get_int():
+        raise SSHException("Invalid key")
+    return public_keys, private
+
+
 class UnknownKeyType(Exception):
     """
     An unknown public/private key algorithm was attempted to be read.
