@@ -29,7 +29,7 @@ from binascii import unhexlify
 from hashlib import md5, sha256
 from io import RawIOBase
 from pathlib import Path
-from typing import ClassVar, NamedTuple, Optional, Self, Union
+from typing import ClassVar, NamedTuple, Optional, Union
 
 import bcrypt
 from cryptography.hazmat.backends import default_backend
@@ -163,7 +163,7 @@ class PKey:
         return f"id_{self.identity_suffix}"
 
     @classmethod
-    def key_classes(cls) -> set[type[Self]]:
+    def key_classes(cls) -> set[type]:  # TODO py3.11: type[Self]
         """
         Returns all known key classes - generally direct PKey subclasses.
         """
