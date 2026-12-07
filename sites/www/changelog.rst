@@ -2,6 +2,14 @@
 Changelog
 =========
 
+- :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
+  a little bit:
+
+  - Replaced static lists-of-classes with references to `PKey.key_classes()
+    <paramiko.pkey.PKey.key_classes>`.
+  - Added the ``PKey.identity_suffix`` ClassVar and an
+    `~paramiko.pkey.PKey.identity_filename` instance property referencing it.
+
 - :release:`5.1.0 <2026-10-17>`
 - :release:`5.0.1 <2026-10-17>`
 - :bug:`2462` (w/ earlier fix attempts :issue:`2475` and :issue:`2465`) An API
