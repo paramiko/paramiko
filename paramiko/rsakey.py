@@ -20,7 +20,7 @@
 RSA keys.
 """
 
-from typing import Optional
+from typing import ClassVar, Optional
 
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.backends import default_backend
@@ -39,6 +39,7 @@ class RSAKey(PKey):
     """
 
     name = "ssh-rsa"
+    identity_suffix: ClassVar[str] = "rsa"
     HASHES = {
         "rsa-sha2-256": hashes.SHA256,
         "rsa-sha2-256-cert-v01@openssh.com": hashes.SHA256,

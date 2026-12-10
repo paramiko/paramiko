@@ -31,10 +31,8 @@ from errno import ECONNREFUSED, EHOSTUNREACH
 from paramiko.agent import Agent
 from paramiko.common import DEBUG
 from paramiko.config import SSH_PORT
-from paramiko.ecdsakey import ECDSAKey
-from paramiko.ed25519key import Ed25519Key
 from paramiko.hostkeys import HostKeys
-from paramiko.rsakey import RSAKey
+from paramiko.pkey import PKey
 from paramiko.ssh_exception import (
     BadHostKeyException,
     NoValidConnectionsError,
@@ -687,7 +685,7 @@ class SSHClient(ClosingContextManager):
             for key_filename in key_filenames:
                 # TODO (backwards incompat): leverage PKey.from_path() if we
                 # don't end up just killing SSHClient entirely
-                for pkey_class in (RSAKey, ECDSAKey, Ed25519Key):
+                for pkey_class in PKey.key_classes():
                     try:
                         key = self._key_from_filepath(
                             key_filename, pkey_class, passphrase
@@ -725,21 +723,21 @@ class SSHClient(ClosingContextManager):
         if not two_factor:
             keyfiles = []
 
-            for keytype, name in [
-                (RSAKey, "rsa"),
-                (ECDSAKey, "ecdsa"),
-                (Ed25519Key, "ed25519"),
-            ]:
+            for key_class in PKey.key_classes():
                 # ~/ssh/ is for windows
                 for directory in [".ssh", "ssh"]:
                     full_path = os.path.expanduser(
-                        "~/{}/id_{}".format(directory, name)
+                        "~/{}/{}".format(
+                            directory, key_class.identity_filename
+                        )
                     )
                     if os.path.isfile(full_path):
                         # TODO: only do this append if below did not run
-                        keyfiles.append((keytype, full_path))
+                        keyfiles.append((key_class, full_path))
                         if os.path.isfile(full_path + "-cert.pub"):
-                            keyfiles.append((keytype, full_path + "-cert.pub"))
+                            keyfiles.append(
+                                (key_class, full_path + "-cert.pub")
+                            )
 
             if not look_for_keys:
                 keyfiles = []
