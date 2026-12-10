@@ -21,6 +21,7 @@ Some unit tests for the ssh2 protocol in Transport.
 """
 
 import itertools
+import logging
 import random
 import select
 import socket
@@ -137,6 +138,19 @@ class TransportTest(unittest.TestCase):
         event.wait(1.0)
         self.assertTrue(event.is_set())
         self.assertTrue(self.ts.is_active())
+
+    def test_log_traceback_list_is_one_record(self):
+        transport = object.__new__(Transport)
+        transport.logger = logging.getLogger("paramiko.test.transport")
+        with self.assertLogs(transport.logger, level=logging.ERROR) as logs:
+            transport._log(
+                logging.ERROR,
+                ["Traceback (most recent call last):", "  boom"],
+            )
+        assert len(logs.records) == 1
+        assert logs.records[0].getMessage() == (
+            "Traceback (most recent call last):\n  boom"
+        )
 
     def test_security_options(self):
         o = self.tc.get_security_options()

@@ -1785,10 +1785,11 @@ class Transport(threading.Thread, ClosingContextManager):
     # other classes already explicitly rely on it...or just rewrite logging :D
     def _log(self, level, msg, *args):
         if issubclass(type(msg), list):
-            for m in msg:
-                self.logger.log(level, m)
-        else:
-            self.logger.log(level, msg, *args)
+            # A list argument is a pre-split traceback: keep it as one record
+            # so structured loggers do not turn a single exception into one
+            # entry per line.
+            msg = "\n".join(msg)
+        self.logger.log(level, msg, *args)
 
     def _get_modulus_pack(self):
         """used by KexGex to find primes for group exchange"""

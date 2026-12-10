@@ -2,6 +2,10 @@
 Changelog
 =========
 
+- :bug:`2366` A multi-line message passed to the transport's logging helper, such as a
+  traceback, is now emitted as a single log record instead of one record per line.
+  This keeps structured loggers from turning a single exception into many entries.
+
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
