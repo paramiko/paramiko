@@ -2,6 +2,15 @@
 Changelog
 =========
 
+- :bug:`2405` Classic `Transport` sent a fresh ``ssh-userauth``
+  ``MSG_SERVICE_REQUEST`` for every authentication attempt. Once the server
+  has accepted that service, a later attempt on the same connection sends
+  ``MSG_USERAUTH_REQUEST`` directly. AsyncSSH 2.14.1 rejects the second
+  service request, and OpenSSH is tightening the same rule.
+
+  Thanks to ``@matthijskooijman`` for the report and to Damien Miller for
+  the protocol note.
+
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
