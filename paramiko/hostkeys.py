@@ -94,10 +94,9 @@ class HostKeys(MutableMapping):
                 except SSHException:
                     continue
                 if entry is not None:
-                    _hostnames = entry.hostnames
-                    for h in _hostnames:
-                        if self.check(h, entry.key):
-                            entry.hostnames.remove(h)
+                    entry.hostnames = [
+                        h for h in entry.hostnames if not self.check(h, entry.key)
+                    ]
                     if len(entry.hostnames):
                         self._entries.append(entry)
 
