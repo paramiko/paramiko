@@ -138,14 +138,9 @@ class SSHClient(ClosingContextManager):
         if self._host_keys_filename is not None:
             self.load_host_keys(self._host_keys_filename)
 
-        with open(filename, "w") as f:
-            for hostname, keys in self._host_keys.items():
-                for keytype, key in keys.items():
-                    f.write(
-                        "{} {} {}\n".format(
-                            hostname, keytype, key.get_base64()
-                        )
-                    )
+        # Delegate to HostKeys.save so entries Paramiko doesn't understand
+        # (unknown key types) are preserved instead of scrubbed.
+        self._host_keys.save(filename)
 
     def get_host_keys(self):
         """

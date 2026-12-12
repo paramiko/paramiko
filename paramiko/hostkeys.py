@@ -64,7 +64,11 @@ class HostKeys(MutableMapping):
         :param .PKey key: the key to add
         """
         for e in self._entries:
-            if (hostname in e.hostnames) and (e.key.get_name() == keytype):
+            if (
+                (hostname in e.hostnames)
+                and e.key is not None
+                and (e.key.get_name() == keytype)
+            ):
                 e.key = key
                 return
         self._entries.append(HostKeyEntry([hostname], key))
@@ -94,6 +98,22 @@ class HostKeys(MutableMapping):
                 except SSHException:
                     continue
                 if entry is not None:
+                    if entry.key is None:
+                        # Entry with a key type we don't understand; keep it
+                        # verbatim so a later save() doesn't scrub it from
+                        # the file, but never use it for verification.
+                        # Skip exact duplicates so reloading the same file
+                        # (e.g. from SSHClient.save_host_keys) is idempotent.
+                        if any(
+                            e.key is None
+                            and e.hostnames == entry.hostnames
+                            and e.unknown_keytype == entry.unknown_keytype
+                            and e.unknown_key_base64 == entry.unknown_key_base64
+                            for e in self._entries
+                        ):
+                            continue
+                        self._entries.append(entry)
+                        continue
                     _hostnames = entry.hostnames
                     for h in _hostnames:
                         if self.check(h, entry.key):
@@ -146,7 +166,7 @@ class HostKeys(MutableMapping):
 
             def __delitem__(self, key):
                 for e in list(self._entries):
-                    if e.key.get_name() == key:
+                    if e.key is not None and e.key.get_name() == key:
                         self._entries.remove(e)
                         break
                 else:
@@ -154,7 +174,7 @@ class HostKeys(MutableMapping):
 
             def __getitem__(self, key):
                 for e in self._entries:
-                    if e.key.get_name() == key:
+                    if e.key is not None and e.key.get_name() == key:
                         return e.key
                 raise KeyError(key)
 
@@ -258,7 +278,11 @@ class HostKeys(MutableMapping):
         for key_type in entry.keys():
             found = False
             for e in self._entries:
-                if (hostname in e.hostnames) and e.key.get_name() == key_type:
+                if (
+                    (hostname in e.hostnames)
+                    and e.key is not None
+                    and e.key.get_name() == key_type
+                ):
                     # replace
                     e.key = entry[key_type]
                     found = True
@@ -314,10 +338,21 @@ class HostKeyEntry:
     Representation of a line in an OpenSSH-style "known hosts" file.
     """
 
-    def __init__(self, hostnames=None, key=None):
-        self.valid = (hostnames is not None) and (key is not None)
+    def __init__(
+        self, hostnames=None, key=None, unknown_keytype=None, unknown_key_base64=None
+    ):
+        self.valid = (hostnames is not None) and (
+            key is not None or unknown_keytype is not None
+        )
         self.hostnames = hostnames
         self.key = key
+        # For entries whose key type Paramiko doesn't understand, the raw
+        # type and base64 key data are retained so the entry can be written
+        # back out unchanged instead of being silently dropped on save.
+        # Such entries have ``key is None`` and must never be used to verify
+        # a host key.
+        self.unknown_keytype = unknown_keytype
+        self.unknown_key_base64 = unknown_key_base64
 
     @classmethod
     def from_line(cls, line, lineno=None):
@@ -363,7 +398,7 @@ class HostKeyEntry:
             # just raises naturally and the exception is muted higher up in the
             # stack?
             log.info("Unable to handle key of type {}".format(key_type))
-            return None
+            return cls(names, None, key_type, key)
 
     def to_line(self):
         """
@@ -372,6 +407,12 @@ class HostKeyEntry:
         included.
         """
         if self.valid:
+            if self.key is None:
+                return "{} {} {}\n".format(
+                    ",".join(self.hostnames),
+                    self.unknown_keytype,
+                    self.unknown_key_base64,
+                )
             return "{} {} {}\n".format(
                 ",".join(self.hostnames),
                 self.key.get_name(),
