@@ -162,6 +162,38 @@ class HostKeysTest(unittest.TestCase):
             else:
                 assert False, "Key was not deleted from Entry on delitem!"
 
+    def test_unknown_keytype_preserved(self):
+        # Entries with key types Paramiko doesn't understand must survive a
+        # load/save round trip instead of being scrubbed from the file, and
+        # must never be usable for host key verification.
+        unknown = (
+            "future.example.com ssh-futuretype "
+            "AAAAB3NzaC1yc2EAAAADAQABAAABAQC7\n"
+        )
+        with open("hostfile.temp", "a") as f:
+            f.write(unknown)
+        hostdict = paramiko.HostKeys("hostfile.temp")
+        # Reloading the same file must not duplicate the unknown entry.
+        hostdict.load("hostfile.temp")
+        hostdict.save("hostfile.temp.out")
+        try:
+            with open("hostfile.temp.out") as f:
+                saved = f.read()
+        finally:
+            os.unlink("hostfile.temp.out")
+        assert saved.count(unknown) == 1
+        # Known entries are still there and usable.
+        assert "secure.example.com" in hostdict
+        # The unknown entry exposes no usable key.
+        entry = hostdict.lookup("future.example.com")
+        assert entry is not None
+        assert list(entry.keys()) == []
+        key = paramiko.RSAKey(data=decodebytes(keyblob))
+        assert not hostdict.check("future.example.com", key)
+        # Adding a known key for the same host works alongside it.
+        hostdict.add("future.example.com", "ssh-rsa", key)
+        assert hostdict.check("future.example.com", key)
+
 
 class HostKeysTabsTest(HostKeysTest):
     def setUp(self):

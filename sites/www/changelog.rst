@@ -2,6 +2,11 @@
 Changelog
 =========
 
+- :bug:`435` ``known_hosts`` entries with key types Paramiko doesn't
+  understand are no longer silently dropped when loading, and scrubbed when
+  saving, a host keys file (including via `SSHClient.save_host_keys
+  <paramiko.client.SSHClient.save_host_keys>`). Such entries are preserved
+  verbatim and are never used for host key verification.
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
