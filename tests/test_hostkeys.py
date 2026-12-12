@@ -162,7 +162,6 @@ class HostKeysTest(unittest.TestCase):
             else:
                 assert False, "Key was not deleted from Entry on delitem!"
 
-
     def test_unknown_keytype_preserved(self):
         # Entries with key types Paramiko doesn't understand must survive a
         # load/save round trip instead of being scrubbed from the file, and
