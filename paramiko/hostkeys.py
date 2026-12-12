@@ -108,7 +108,8 @@ class HostKeys(MutableMapping):
                             e.key is None
                             and e.hostnames == entry.hostnames
                             and e.unknown_keytype == entry.unknown_keytype
-                            and e.unknown_key_base64 == entry.unknown_key_base64
+                            and e.unknown_key_base64
+                            == entry.unknown_key_base64
                             for e in self._entries
                         ):
                             continue
@@ -339,7 +340,11 @@ class HostKeyEntry:
     """
 
     def __init__(
-        self, hostnames=None, key=None, unknown_keytype=None, unknown_key_base64=None
+        self,
+        hostnames=None,
+        key=None,
+        unknown_keytype=None,
+        unknown_key_base64=None,
     ):
         self.valid = (hostnames is not None) and (
             key is not None or unknown_keytype is not None
