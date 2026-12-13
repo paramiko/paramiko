@@ -14,7 +14,7 @@
 # along with Paramiko; if not, write to the Free Software Foundation, Inc.,
 # 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301 USA.
 
-from typing import Union
+from typing import ClassVar, Union
 
 import bcrypt
 import nacl.signing
@@ -40,6 +40,7 @@ class Ed25519Key(PKey):
     """
 
     name = "ssh-ed25519"
+    identity_suffix: ClassVar[str] = "ed25519"
 
     def __init__(
         self, msg=None, data=None, filename=None, password=None, file_obj=None

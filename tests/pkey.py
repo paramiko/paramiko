@@ -192,6 +192,18 @@ class PKey_:
         # algorithm_name is eg "RSA-CERT" - keys loaded directly from disk will
         # never look this way, even if they have a .public_blob attached.
 
+    def identity_suffix(self, keys):
+        key = keys.pkey
+        if isinstance(key, RSAKey):
+            assert key.identity_suffix == "rsa"
+            assert key.identity_filename == "id_rsa"
+        elif isinstance(key, ECDSAKey):
+            assert key.identity_suffix == "ecdsa"
+            assert key.identity_filename == "id_ecdsa"
+        elif isinstance(key, Ed25519Key):
+            assert key.identity_suffix == "ed25519"
+            assert key.identity_filename == "id_ed25519"
+
     class equality_and_hashing:
         def same_key_is_equal_to_itself(self, keys):
             assert keys.pkey == keys.pkey2

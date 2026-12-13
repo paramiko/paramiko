@@ -29,7 +29,7 @@ from binascii import unhexlify
 from hashlib import md5, sha256
 from io import RawIOBase
 from pathlib import Path
-from typing import NamedTuple, Optional, Union
+from typing import ClassVar, NamedTuple, Optional, Union
 
 import bcrypt
 from cryptography.hazmat.backends import default_backend
@@ -149,6 +149,30 @@ class PKey:
     BEGIN_TAG = re.compile(r"^-{5}BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-{5}\s*$")
     END_TAG = re.compile(r"^-{5}END (RSA|EC|OPENSSH) PRIVATE KEY-{5}\s*$")
 
+    # Hint to mypy and friends that this class tree should have this/these
+    # classvars in 'em.
+    # TODO: we got any actual good 'abstract class attribute' and/or
+    # 'abstract classproperty' tools yet?
+    identity_suffix: ClassVar[str]
+
+    @property
+    def identity_filename(self) -> str:
+        """
+        The filename part of the key type's default IdentityFile path.
+        """
+        return f"id_{self.identity_suffix}"
+
+    @classmethod
+    def key_classes(cls) -> set[type]:  # TODO py3.11: type[Self]
+        """
+        Returns all known key classes - generally direct PKey subclasses.
+        """
+        # TODO: alternately/also, a 'registry' using __init_subclass__? or a
+        # 'real' plugin system library...
+        # TODO: filtering out AgentKey explicitly, as it's an odd duck. Be
+        # ideal to find something more elegant though?
+        return set(c for c in cls.__subclasses__() if c.__name__ != "AgentKey")
+
     @staticmethod
     def from_path(path, password: Optional[str] = None):
         """
@@ -208,6 +232,8 @@ class PKey:
         # cycles? seemingly requires most of our key subclasses to be rewritten
         # to be cryptography-object-forward. this is still likely faster than
         # the old SSHClient code that just tried instantiating every class!
+        # TODO: could at least move these class 'hints' into the PKey
+        # subclasses as class-attrs + use PKey.key_classes().
         key_class = None
         if isinstance(loaded, asymmetric.rsa.RSAPrivateKey):
             key_class = RSAKey
@@ -252,9 +278,7 @@ class PKey:
         .. versionchanged:: 5.0
             Added the ``password`` kwarg.
         """
-        from paramiko import key_classes
-
-        for key_class in key_classes:
+        for key_class in PKey.key_classes():
             if key_type in key_class.identifiers():
                 return key_class(data=key_bytes, password=password)
         raise UnknownKeyType(key_type=key_type, key_bytes=key_bytes)
