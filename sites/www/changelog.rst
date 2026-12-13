@@ -2,6 +2,11 @@
 Changelog
 =========
 
+- :bug:`2715` Unsupported ``Match`` criteria such as OpenSSH's ``tagged``
+  previously always matched (``passed`` stayed ``None`` and was treated as
+  success). A ``Match tagged ...`` block appearing before a ``Host`` stanza
+  could therefore override host-specific settings. Unsupported criteria now
+  never match. Thanks to ``@madduck`` for the report.
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
