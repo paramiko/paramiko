@@ -1046,3 +1046,58 @@ class TestFinalMatching(object):
     def test_negated(self):
         result = load_config("match-final").lookup("jump")
         assert result["port"] == "1003"
+
+
+class TestTrailingComments:
+    def test_strips_trailing_comment_in_option_value(self):
+        cfg = SSHConfig.from_text("Host web\n    User admin # backup\n")
+        assert cfg.lookup("web")["user"] == "admin"
+
+    def test_strips_tab_delimited_trailing_comment(self):
+        cfg = SSHConfig.from_text("Host web\n    Port 2222\t# custom port\n")
+        assert cfg.lookup("web")["port"] == "2222"
+
+    def test_preserves_hash_inside_double_quotes_and_strips_trailing_comment(
+        self,
+    ):
+        cfg = SSHConfig.from_text('Host web\n    User "ad # min" # tail\n')
+        assert cfg.lookup("web")["user"] == "ad # min"
+
+    def test_preserves_mid_token_hash(self):
+        cfg = SSHConfig.from_text("Host web\n    User admin#frag\n")
+        assert cfg.lookup("web")["user"] == "admin#frag"
+
+    def test_preserves_mid_token_hash_and_strips_later_comment(self):
+        cfg = SSHConfig.from_text("Host web\n    User admin#frag # note\n")
+        assert cfg.lookup("web")["user"] == "admin#frag"
+
+    def test_strips_trailing_comment_on_host_line(self):
+        cfg = SSHConfig.from_text(
+            "Host web # primary web host\n" "    User deploy # ci user\n"
+        )
+        assert cfg.get_hostnames() == {"*", "web"}
+        assert cfg.lookup("web")["user"] == "deploy"
+
+    def test_strips_trailing_comment_on_match_line(self):
+        cfg = SSHConfig.from_text(
+            "Match host web # extra rule\n" "    Port 2200 # alt port\n"
+        )
+        assert cfg.lookup("web")["port"] == "2200"
+
+    def test_proxycommand_none_with_trailing_comment(self):
+        cfg = SSHConfig.from_text(
+            "Host direct\n    ProxyCommand none # disabled\n"
+        )
+        assert cfg.lookup("direct")["proxycommand"] is None
+
+    def test_mid_token_apostrophe_does_not_suppress_comment_stripping(self):
+        cfg = SSHConfig.from_text(
+            "Host web\n    IdentityFile /home/o'connor/.ssh/id_rsa # work\n"
+        )
+        assert cfg.lookup("web")["identityfile"] == [
+            "/home/o'connor/.ssh/id_rsa"
+        ]
+
+    def test_comment_only_value_raises_parse_error(self):
+        with raises(ConfigParseError):
+            SSHConfig.from_text("Host web\n    User # missing value\n")
