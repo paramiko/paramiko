@@ -2,6 +2,13 @@
 Changelog
 =========
 
+- :feature:`2485` (also :issue:`2471`) `~paramiko.transport.Transport.connect`
+  now accepts a ``timeout`` parameter, forwarded to
+  `~paramiko.transport.Transport.start_client`, so callers using the
+  shortcut connection API can bound SSH2 negotiation time. If negotiation
+  does not complete within the timeout, the transport is closed and an
+  `~paramiko.ssh_exception.SSHException` is raised.
+
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
