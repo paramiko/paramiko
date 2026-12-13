@@ -873,6 +873,34 @@ class TransportTest(unittest.TestCase):
             password="pygmalion",
         )
 
+    def test_connect_timeout(self):
+        """
+        verify that Transport.connect() forwards its timeout to negotiation
+        and raises instead of waiting for a slow handshake to finish.
+        """
+
+        class SlowPacketizer(Packetizer):
+            def read_message(self):
+                time.sleep(1)
+                return super().read_message()
+
+        self.tc.packetizer = SlowPacketizer(self.tc.sock)
+        host_key = RSAKey.from_private_key_file(_support("rsa.key"))
+        public_host_key = RSAKey(data=host_key.asbytes())
+        self.ts.add_server_key(host_key)
+        event = threading.Event()
+        server = NullServer()
+        self.ts.start_server(event, server)
+        with self.assertRaises(SSHException) as ctx:
+            self.tc.connect(
+                hostkey=public_host_key,
+                username="slowdive",
+                password="pygmalion",
+                timeout=0.2,
+            )
+        self.assertIn("timed out", str(ctx.exception))
+        self.assertFalse(self.tc.is_active())
+
     def test_select_after_close(self):
         """
         verify that select works when a channel is already closed.

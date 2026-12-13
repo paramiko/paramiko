@@ -1276,6 +1276,7 @@ class Transport(threading.Thread, ClosingContextManager):
         username="",
         password=None,
         pkey=None,
+        timeout=None,
     ):
         """
         Negotiate an SSH2 session, and optionally verify the server's host key
@@ -1306,6 +1307,11 @@ class Transport(threading.Thread, ClosingContextManager):
         :param .PKey pkey:
             a private key to use for authentication, if you want to use private
             key authentication; otherwise ``None``.
+        :param float timeout:
+            a timeout, in seconds, for SSH2 session negotiation, passed to
+            `start_client` (optional). If negotiation does not complete
+            within the timeout, the transport is closed and an
+            `.SSHException` is raised.
 
         :raises: `.SSHException` -- if the SSH2 negotiation fails, the host key
             supplied by the server is incorrect, or authentication fails.
@@ -1325,7 +1331,10 @@ class Transport(threading.Thread, ClosingContextManager):
             else:
                 self._preferred_keys = [hostkey.get_name()]
 
-        self.start_client()
+        self.start_client(timeout=timeout)
+        if timeout is not None and not self.completion_event.is_set():
+            self.close()
+            raise SSHException("Negotiation timed out.")
 
         # check host key if we were given one
         if hostkey is not None:
