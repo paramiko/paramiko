@@ -1073,16 +1073,14 @@ class TestTrailingComments:
 
     def test_strips_trailing_comment_on_host_line(self):
         cfg = SSHConfig.from_text(
-            "Host web # primary web host\n"
-            "    User deploy # ci user\n"
+            "Host web # primary web host\n" "    User deploy # ci user\n"
         )
         assert cfg.get_hostnames() == {"*", "web"}
         assert cfg.lookup("web")["user"] == "deploy"
 
     def test_strips_trailing_comment_on_match_line(self):
         cfg = SSHConfig.from_text(
-            "Match host web # extra rule\n"
-            "    Port 2200 # alt port\n"
+            "Match host web # extra rule\n" "    Port 2200 # alt port\n"
         )
         assert cfg.lookup("web")["port"] == "2200"
 
@@ -1094,10 +1092,10 @@ class TestTrailingComments:
 
     def test_mid_token_apostrophe_does_not_suppress_comment_stripping(self):
         cfg = SSHConfig.from_text(
-            "Host web\n    IdentityFile /home/o'connor/.ssh/id_ed25519 # work\n"
+            "Host web\n    IdentityFile /home/o'connor/.ssh/id_rsa # work\n"
         )
         assert cfg.lookup("web")["identityfile"] == [
-            "/home/o'connor/.ssh/id_ed25519"
+            "/home/o'connor/.ssh/id_rsa"
         ]
 
     def test_comment_only_value_raises_parse_error(self):
