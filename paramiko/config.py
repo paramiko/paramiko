@@ -141,7 +141,9 @@ class SSHConfig:
             if not match:
                 raise ConfigParseError("Unparsable line {}".format(line))
             key = match.group(1).lower()
-            value = match.group(2)
+            value = self._strip_comment(match.group(2))
+            if not value:
+                raise ConfigParseError("Unparsable line {}".format(line))
 
             # Host keyword triggers switch to new block/context
             if key in ("host", "match"):
@@ -501,6 +503,39 @@ class SSHConfig:
             else:
                 config[k] = tokenizer(config[k])
         return config
+
+    @staticmethod
+    def _strip_comment(value):
+        """
+        Strip trailing comments starting with ``#`` at a token boundary
+        (start of value or preceded by whitespace) outside of quotes, matching
+        OpenSSH's ``argv_split`` comment handling.
+        """
+        in_quote = None
+        i = 0
+        length = len(value)
+        while i < length:
+            ch = value[i]
+            if in_quote is not None:
+                if (
+                    in_quote == '"'
+                    and ch == "\\"
+                    and i + 1 < length
+                    and value[i + 1] in ('"', "\\")
+                ):
+                    i += 2
+                    continue
+                if ch == in_quote:
+                    in_quote = None
+            else:
+                if ch == '"' or (
+                    ch == "'" and (i == 0 or value[i - 1].isspace())
+                ):
+                    in_quote = ch
+                elif ch == "#" and (i == 0 or value[i - 1].isspace()):
+                    return value[:i].rstrip()
+            i += 1
+        return value
 
     def _get_hosts(self, host):
         """
