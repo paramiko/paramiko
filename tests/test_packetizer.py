@@ -20,15 +20,19 @@
 Some unit tests for the ssh2 protocol in Transport.
 """
 
+import struct
 import sys
 import unittest
 from hashlib import sha1
 
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.ciphers import algorithms, Cipher, modes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from paramiko import Message, Packetizer, util
 from paramiko.common import byte_chr, zero_byte
+from paramiko.compress import ZlibCompressor, ZlibDecompressor
+from paramiko.ssh_exception import SSHException
 
 from ._loop import LoopSocket
 
@@ -146,3 +150,94 @@ class PacketizerTest(unittest.TestCase):
 
         send = timeout()(p.send_message)
         self.assertRaises(EOFError, send, m)
+
+    def _linked_packetizer(self):
+        rsock = LoopSocket()
+        wsock = LoopSocket()
+        rsock.link(wsock)
+        p = Packetizer(rsock)
+        p.set_log(util.get_logger("paramiko.transport"))
+        return p, wsock
+
+    def test_read_rejects_oversized_packet(self):
+        p, wsock = self._linked_packetizer()
+        # Block-aligned length just over the maximum; only the header
+        # is sent, so this must raise instead of waiting for a body.
+        oversized = Packetizer.MAX_PACKET_SIZE + 4
+        wsock.send(struct.pack(">I", oversized) + b"\x00" * 4)
+        with self.assertRaises(SSHException) as ctx:
+            p.read_message()
+        self.assertIn("Packet too large", str(ctx.exception))
+
+    def test_read_rejects_oversized_packet_etm(self):
+        p, wsock = self._linked_packetizer()
+        decryptor = Cipher(
+            algorithms.AES(zero_byte * 16),
+            modes.CBC(x55 * 16),
+            backend=default_backend(),
+        ).decryptor()
+        p.set_inbound_cipher(decryptor, 16, sha1, 20, x1f * 20, etm=True)
+        wsock.send(struct.pack(">I", 0xFFFFFFFC) + b"\x00" * 12)
+        with self.assertRaises(SSHException) as ctx:
+            p.read_message()
+        self.assertIn("Packet too large", str(ctx.exception))
+
+    def test_read_rejects_oversized_packet_aead(self):
+        p, wsock = self._linked_packetizer()
+        p.set_inbound_cipher(
+            AESGCM(zero_byte * 16),
+            16,
+            None,
+            16,
+            b"",
+            aead=True,
+            iv_in=zero_byte * 12,
+        )
+        wsock.send(struct.pack(">I", 0xFFFFFFFC) + b"\x00" * 12)
+        with self.assertRaises(SSHException) as ctx:
+            p.read_message()
+        self.assertIn("Packet too large", str(ctx.exception))
+
+    def test_read_rejects_undersized_packet(self):
+        p, wsock = self._linked_packetizer()
+        wsock.send(struct.pack(">I", 4) + b"\x04\x00\x00\x00")
+        with self.assertRaises(SSHException) as ctx:
+            p.read_message()
+        self.assertIn("Invalid packet size", str(ctx.exception))
+
+    def test_read_rejects_invalid_padding(self):
+        p, wsock = self._linked_packetizer()
+        # packet_size=12 with padding=11 leaves no payload byte.
+        wsock.send(struct.pack(">I", 12) + b"\x0b\x00\x00\x00" + b"\x00" * 8)
+        with self.assertRaises(SSHException) as ctx:
+            p.read_message()
+        self.assertIn("Invalid packet padding", str(ctx.exception))
+
+    def test_read_rejects_oversized_decompressed_packet(self):
+        p, wsock = self._linked_packetizer()
+        p.set_inbound_compressor(ZlibDecompressor())
+        raw_payload = byte_chr(100) + b"\x00" * 2_000_000
+        compressed = ZlibCompressor()(raw_payload)
+        packet_size = 1 + len(compressed) + 4
+        while (4 + packet_size) % 8 != 0:
+            packet_size += 1
+        padding = packet_size - 1 - len(compressed)
+        packet = (
+            struct.pack(">IB", packet_size, padding)
+            + compressed
+            + b"\x00" * padding
+        )
+        wsock.send(packet)
+        with self.assertRaises(SSHException) as ctx:
+            p.read_message()
+        self.assertIn("Decompressed packet too large", str(ctx.exception))
+
+    def test_read_accepts_packet_at_max_size(self):
+        p, wsock = self._linked_packetizer()
+        # Largest block-aligned packet_size at or under the maximum.
+        packet_size = Packetizer.MAX_PACKET_SIZE - 4
+        payload = byte_chr(100) + b"\x00" * (packet_size - 6)
+        packet = struct.pack(">IB", packet_size, 4) + payload + b"\x00" * 4
+        wsock.send(packet)
+        cmd, m = p.read_message()
+        self.assertEqual(100, cmd)
