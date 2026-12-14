@@ -71,19 +71,35 @@ class HostKeys(MutableMapping):
 
     def load(self, filename):
         """
-        Read a file of known SSH host keys, in the format used by OpenSSH.
+        Read known SSH host keys, in the format used by OpenSSH.
         This type of file unfortunately doesn't exist on Windows, but on
         posix, it will usually be stored in
         ``os.path.expanduser("~/.ssh/known_hosts")``.
+
+        ``filename`` may also be a directory, such as
+        ``os.path.expanduser("~/.ssh/known_hosts.d")``, containing one
+        known-hosts file per host. Regular files in the directory are read
+        in sorted order; subdirectories are ignored.
 
         If this method is called multiple times, the host keys are merged,
         not cleared.  So multiple calls to `load` will just call `add`,
         replacing any existing entries and adding new ones.
 
-        :param str filename: name of the file to read host keys from
+        :param str filename: name of the file or directory to read host
+            keys from
 
-        :raises: ``IOError`` -- if there was an error reading the file
+        :raises: ``IOError`` -- if there was an error reading the file or
+            directory
         """
+        if os.path.isdir(filename):
+            for entry in sorted(os.listdir(filename)):
+                path = os.path.join(filename, entry)
+                if os.path.isfile(path):
+                    self._load_file(path)
+            return
+        self._load_file(filename)
+
+    def _load_file(self, filename):
         with open(filename, "r") as f:
             for lineno, line in enumerate(f, 1):
                 line = line.strip()

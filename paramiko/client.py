@@ -76,7 +76,8 @@ class SSHClient(ClosingContextManager):
 
     def load_system_host_keys(self, filename=None):
         """
-        Load host keys from a system (read-only) file.  Host keys read with
+        Load host keys from a system (read-only) file or directory.
+        Host keys read with
         this method will not be saved back by `save_host_keys`.
 
         This method can be called multiple times.  Each new set of host keys
@@ -84,28 +85,34 @@ class SSHClient(ClosingContextManager):
         conflicts).
 
         If ``filename`` is left as ``None``, an attempt will be made to read
-        keys from the user's local "known hosts" file, as used by OpenSSH,
+        keys from the user's local "known hosts" file and ``known_hosts.d``
+        directory, as used by OpenSSH,
         and no exception will be raised if the file can't be read.  This is
         probably only useful on posix.
 
-        :param str filename: the filename to read, or ``None``
+        :param str filename: the filename or directory to read, or ``None``
 
         :raises: ``IOError`` --
-            if a filename was provided and the file could not be read
+            if a filename was provided and it could not be read
         """
         if filename is None:
-            # try the user's .ssh key file, and mask exceptions
-            filename = os.path.expanduser("~/.ssh/known_hosts")
-            try:
-                self._system_host_keys.load(filename)
-            except IOError:
-                pass
+            # Try the user's known-hosts file and split known-hosts
+            # directory, masking exceptions for either location.
+            for filename in (
+                os.path.expanduser("~/.ssh/known_hosts"),
+                os.path.expanduser("~/.ssh/known_hosts.d"),
+            ):
+                try:
+                    self._system_host_keys.load(filename)
+                except IOError:
+                    pass
             return
         self._system_host_keys.load(filename)
 
     def load_host_keys(self, filename):
         """
-        Load host keys from a local host-key file.  Host keys read with this
+        Load host keys from a local host-key file or directory.
+        Host keys read with this
         method will be checked after keys loaded via `load_system_host_keys`,
         but will be saved back by `save_host_keys` (so they can be modified).
         The missing host key policy `.AutoAddPolicy` adds keys to this set and
@@ -115,12 +122,19 @@ class SSHClient(ClosingContextManager):
         will be merged with the existing set (new replacing old if there are
         conflicts).  When automatically saving, the last hostname is used.
 
-        :param str filename: the filename to read
+        A directory, such as ``~/.ssh/known_hosts.d``, may be given to
+        load per-host known-hosts files. Directory loads are treated as
+        read-only for saving purposes, because there is no single file to
+        write merged keys back to.
+
+        :param str filename: the filename or directory to read
 
         :raises: ``IOError`` -- if the filename could not be read
         """
-        self._host_keys_filename = filename
         self._host_keys.load(filename)
+        self._host_keys_filename = (
+            None if os.path.isdir(filename) else filename
+        )
 
     def save_host_keys(self, filename):
         """
