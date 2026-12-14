@@ -2,6 +2,20 @@
 Changelog
 =========
 
+- :bug:`2626 major` The BPP layer (`Packetizer.read_message
+  <paramiko.packet.Packetizer.read_message>`) trusted the peer-supplied
+  ``packet_length`` field and used it directly to size socket reads, so a
+  malicious or misbehaving peer could declare a multi-gigabyte packet and
+  make the client block indefinitely (or exhaust memory) trying to read
+  it. Inbound packet lengths are now validated against a 256KiB ceiling
+  (matching OpenSSH's ``PACKET_MAX_SIZE``) on the plain, encrypt-then-MAC,
+  and AEAD paths before any body bytes are read, undersized lengths and
+  invalid padding are rejected with `~paramiko.ssh_exception.SSHException`
+  instead of crashing, and decompressed payloads are bounded by the same
+  ceiling so a small compressed packet cannot inflate without limit.
+
+  Thanks to the folks who reported this and submitted an earlier fix
+  attempt for the analysis.
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
