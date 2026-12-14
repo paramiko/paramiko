@@ -23,6 +23,8 @@ Some unit tests for HostKeys.
 from base64 import decodebytes
 from binascii import hexlify
 import os
+import shutil
+import tempfile
 import unittest
 
 import paramiko
@@ -82,6 +84,20 @@ class HostKeysTest(unittest.TestCase):
             hostdict["secure.example.com"]["ssh-rsa"].get_fingerprint()
         ).upper()
         self.assertEqual(b"E6684DB30E109B67B70FF1DC5C7F1363", fp)
+
+    def test_load_directory(self):
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory)
+        lines = test_hosts_file.splitlines()
+        with open(os.path.join(directory, "secure.example.com"), "w") as f:
+            f.write(lines[0] + "\n")
+        with open(os.path.join(directory, "happy.example.com"), "w") as f:
+            f.write(lines[2] + "\n")
+        os.mkdir(os.path.join(directory, "ignored"))
+        hostdict = paramiko.HostKeys(directory)
+        assert len(hostdict) == 2
+        assert "secure.example.com" in hostdict
+        assert "happy.example.com" in hostdict
 
     def test_add(self):
         hostdict = paramiko.HostKeys("hostfile.temp")

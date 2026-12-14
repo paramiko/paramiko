@@ -10,6 +10,10 @@ Changelog
   - Added the ``PKey.identity_suffix`` ClassVar and an
     `~paramiko.pkey.PKey.identity_filename` instance property referencing it.
 
+- :feature:`2734` ``HostKeys.load`` and the ``SSHClient`` host-key loading
+  methods now accept a directory of per-host known-hosts files, such as
+  ``~/.ssh/known_hosts.d``. ``SSHClient.load_system_host_keys`` also checks
+  that directory by default.
 - :release:`5.1.0 <2026-10-17>`
 - :release:`5.0.1 <2026-10-17>`
 - :bug:`2462` (w/ earlier fix attempts :issue:`2475` and :issue:`2465`) An API
