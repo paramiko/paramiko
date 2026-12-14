@@ -72,6 +72,13 @@ class Packetizer:
     REKEY_PACKETS = pow(2, 29)
     REKEY_BYTES = pow(2, 29)
 
+    # Largest inbound BPP packet_length we will accept.  Matches
+    # OpenSSH's PACKET_MAX_SIZE (256 * 1024 in packet.c), which rejects
+    # any larger declared length before reading the packet body.  The
+    # 35000-byte figure in RFC 4253 section 6.1 is a minimum every
+    # implementation must be able to accept, not a ceiling.
+    MAX_PACKET_SIZE = 256 * 1024
+
     # Allow receiving this many packets after a re-key request before
     # terminating
     REKEY_PACKETS_OVERFLOW_MAX = pow(2, 29)
@@ -496,7 +503,10 @@ class Packetizer:
         header = self.read_all(self.__block_size_in, check_rekey=True)
         if self.__etm_in:
             packet_size = struct.unpack(">I", header[:4])[0]
+            self._check_packet_size(packet_size)
             remaining = packet_size - self.__block_size_in + 4
+            if remaining < 0:
+                raise SSHException("Invalid packet size")
             packet = header[4:] + self.read_all(remaining, check_rekey=False)
             mac = self.read_all(self.__mac_size_in, check_rekey=False)
             mac_payload = (
@@ -514,10 +524,13 @@ class Packetizer:
             # Grab unencrypted (considered 'additional data' under GCM) packet
             # length.
             packet_size = struct.unpack(">I", header[:4])[0]
+            self._check_packet_size(packet_size)
             aad = header[:4]
             remaining = (
                 packet_size - self.__block_size_in + 4 + self.__mac_size_in
             )
+            if remaining < 0:
+                raise SSHException("Invalid packet size")
             packet = header[4:] + self.read_all(remaining, check_rekey=False)
             header = self.__block_engine_in.decrypt(self.__iv_in, packet, aad)
 
@@ -536,6 +549,7 @@ class Packetizer:
         # Otherwise, use the older non-ETM logic
         else:
             packet_size = struct.unpack(">I", header[:4])[0]
+            self._check_packet_size(packet_size)
 
             # leftover contains decrypted bytes from the first block (after the
             # length field)
@@ -567,6 +581,8 @@ class Packetizer:
             if not util.constant_time_bytes_eq(my_mac, mac):
                 raise SSHException("Mismatched MAC")
         padding = byte_ord(packet[0])
+        if padding >= packet_size - 1:
+            raise SSHException("Invalid packet padding")
         payload = packet[1 : packet_size - padding]
 
         if self.__dump_packets:
@@ -578,7 +594,11 @@ class Packetizer:
             )
 
         if self.__compress_engine_in is not None:
-            payload = self.__compress_engine_in(payload)
+            payload = self.__compress_engine_in(
+                payload, self.MAX_PACKET_SIZE + 1
+            )
+            if len(payload) > self.MAX_PACKET_SIZE:
+                raise SSHException("Decompressed packet too large")
 
         msg = Message(payload[1:])
         msg.seqno = self.__sequence_number_in
@@ -633,6 +653,16 @@ class Packetizer:
         return cmd, msg
 
     # ...protected...
+
+    def _check_packet_size(self, packet_size):
+        # Reject out-of-range declared packet lengths before they are
+        # used to size socket reads.  The minimum mirrors OpenSSH's
+        # check (packet_length must hold at least the padding-length
+        # byte, one payload byte, and padding).
+        if packet_size > self.MAX_PACKET_SIZE:
+            raise SSHException("Packet too large: {}".format(packet_size))
+        if packet_size < 5:
+            raise SSHException("Invalid packet size: {}".format(packet_size))
 
     def _log(self, level, msg):
         if self.__logger is None:

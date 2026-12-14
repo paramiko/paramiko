@@ -36,5 +36,5 @@ class ZlibDecompressor:
     def __init__(self):
         self.z = zlib.decompressobj()
 
-    def __call__(self, data):
-        return self.z.decompress(data)
+    def __call__(self, data, max_length=0):
+        return self.z.decompress(data, max_length)
