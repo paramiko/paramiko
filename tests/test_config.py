@@ -371,6 +371,18 @@ Host abcqwerty\r\nHostName 127.0.0.1\r\n
         expected = {"*", "*.example.com", "spoo.example.com"}
         assert self.config.get_hostnames() == expected
 
+    def test_get_hostnames_with_match(self):
+        config = SSHConfig.from_text(
+            """
+Host foo.example.com
+    User foo
+
+Match all
+    User bar
+"""
+        )
+        assert config.get_hostnames() == {"*", "foo.example.com"}
+
     def test_quoted_host_names(self):
         config = SSHConfig.from_text(
             """
