@@ -466,6 +466,12 @@ class SSHConfig:
         for find, replace in replacements.items():
             if find not in allowed_tokens:
                 continue
+            # IdentityFile is a single path, unlike a ProxyCommand which
+            # may contain home-relative paths anywhere in its arguments.
+            if key == "identityfile" and find == "~":
+                if value == "~" or value.startswith(("~/", "~" + os.sep)):
+                    tokenized = homedir + tokenized[1:]
+                continue
             tokenized = tokenized.replace(find, str(replace))
         # TODO: log? eg that value -> tokenized
         return tokenized

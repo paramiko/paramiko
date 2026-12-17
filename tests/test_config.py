@@ -192,6 +192,24 @@ Host *
         ):
             assert config.lookup(host)["proxycommand"] == val
 
+    def test_identityfile_expands_only_a_leading_home_component(self):
+        config = SSHConfig.from_text(
+            """
+Host test
+    IdentityFile ~
+    IdentityFile ~/.ssh/%h~backup
+    IdentityFile /tmp/a~b/key
+    IdentityFile ~other/.ssh/id_rsa
+"""
+        )
+        home = expanduser("~")
+        assert config.lookup("test")["identityfile"] == [
+            home,
+            home + "/.ssh/test~backup",
+            "/tmp/a~b/key",
+            "~other/.ssh/id_rsa",
+        ]
+
     def test_proxycommand_tilde_expansion(self):
         """
         Tilde (~) should be expanded inside ProxyCommand
