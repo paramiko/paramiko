@@ -227,7 +227,10 @@ class SSHConfig:
         if "hostname" not in options:
             options["hostname"] = hostname
         # Handle canonicalization
-        canon = options.get("canonicalizehostname", None) in ("yes", "always")
+        canon = options.get("canonicalizehostname", "").lower() in (
+            "yes",
+            "always",
+        )
         maxdots = int(options.get("canonicalizemaxdots", 1))
         if canon and hostname.count(".") <= maxdots:
             # NOTE: OpenSSH manpage does not explicitly state this, but its
@@ -315,7 +318,7 @@ class SSHConfig:
         # If we got here, it means canonicalization failed.
         # When CanonicalizeFallbackLocal is undefined or 'yes', we just spit
         # back the original hostname.
-        if options.get("canonicalizefallbacklocal", "yes") == "yes":
+        if options.get("canonicalizefallbacklocal", "yes").lower() == "yes":
             return hostname
         # And here, we failed AND fallback was set to a non-yes value, so we
         # need to get mad.
