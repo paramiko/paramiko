@@ -459,7 +459,6 @@ class SSHConfig:
             "%r": remoteuser,
             # TODO: %T? don't believe this is possible however
             "%u": user,
-            "~": homedir,
         }
         # Do the thing with the stuff
         tokenized = value
@@ -467,6 +466,16 @@ class SSHConfig:
             if find not in allowed_tokens:
                 continue
             tokenized = tokenized.replace(find, str(replace))
+        if "~" in allowed_tokens:
+            # Only expand a tilde that starts a path (at the beginning of
+            # the value or after whitespace, followed by "/" or the end
+            # of the word), like OpenSSH. A tilde anywhere else, e.g.
+            # "~other/.ssh/id_rsa" or "/tmp/a~b/key", is left as-is.
+            tokenized = re.sub(
+                r"(^|\s)~(?=/|\s|$)",
+                lambda m: m.group(1) + homedir,
+                tokenized,
+            )
         # TODO: log? eg that value -> tokenized
         return tokenized
 

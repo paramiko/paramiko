@@ -208,6 +208,25 @@ Host test
         got = config.lookup("test")["proxycommand"]
         assert got == expected
 
+    def test_identityfile_tilde_expansion(self):
+        """
+        Only a leading ~/ in IdentityFile expands to the home directory;
+        a tilde anywhere else is left as written, like OpenSSH.
+        """
+        config = SSHConfig.from_text(
+            """
+Host test
+    IdentityFile ~/.ssh/id_rsa
+    IdentityFile ~other/.ssh/id_rsa
+    IdentityFile /tmp/a~b/key
+"""
+        )
+        assert config.lookup("test")["identityfile"] == [
+            expanduser("~/.ssh/id_rsa"),
+            "~other/.ssh/id_rsa",
+            "/tmp/a~b/key",
+        ]
+
     @patch("paramiko.config.getpass")
     def test_proxyjump_token_expansion(self, getpass):
         getpass.getuser.return_value = "gandalf"
