@@ -1046,3 +1046,14 @@ class TestFinalMatching(object):
     def test_negated(self):
         result = load_config("match-final").lookup("jump")
         assert result["port"] == "1003"
+
+
+@mark.parametrize("mode", ["Yes", "ALWAYS"])
+def test_mixed_case_canonicalization(mode, socket):
+    config = SSHConfig.from_text(
+        f"CanonicalizeHostname {mode}\nCanonicalDomains example.org\n"
+        "CanonicalizeFallbackLocal Yes\n"
+    )
+    assert config.lookup("www")["hostname"] == "www.example.org"
+    socket.gethostbyname.side_effect = gaierror
+    assert config.lookup("missing")["hostname"] == "missing"
