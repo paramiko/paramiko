@@ -1087,6 +1087,25 @@ class ServiceRequestingTransportTest(TransportTest):
         self.tc = ServiceRequestingTransport(self.sockc)
         self.ts = ServiceRequestingTransport(self.socks)
 
+    def test_banner_before_service_accept(self):
+        class BannerServer(NullServer):
+            def get_banner(self):
+                return "Test banner", "en"
+
+        host_key = RSAKey.from_private_key_file(_support("rsa.key"))
+        public_host_key = RSAKey(data=host_key.asbytes())
+        self.ts.add_server_key(host_key)
+        event = threading.Event()
+        self.ts.start_server(event, BannerServer())
+        self.tc.connect(
+            hostkey=public_host_key,
+            username="slowdive",
+            password="pygmalion",
+        )
+        event.wait(1.0)
+        self.assertTrue(event.is_set())
+        self.assertEqual(b"Test banner", self.tc.get_banner())
+
 
 class AlgorithmDisablingTests(unittest.TestCase):
     def test_preferred_lists_default_to_private_attribute_contents(self):
