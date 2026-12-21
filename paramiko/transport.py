@@ -3219,6 +3219,10 @@ class ServiceRequestingTransport(Transport):
             # enough). The latter is much more common & should ideally be fixed
             # by terminating things harder?
             raise SSHException("No existing session")
+        # Create the auth handler before requesting the service, so a banner
+        # that arrives right after MSG_SERVICE_ACCEPT is handled.
+        if self.auth_handler is None:
+            self.auth_handler = self.get_auth_handler()
         # Also make sure we've actually been told we are allowed to auth.
         if self._service_userauth_accepted:
             return
@@ -3242,7 +3246,6 @@ class ServiceRequestingTransport(Transport):
             # presumably be smaller, but seems unlikely this period is going to
             # be "too long" for any code doing ssh networking...
             time.sleep(0.1)
-        self.auth_handler = self.get_auth_handler()
 
     def get_auth_handler(self):
         # NOTE: using new sibling subclass instead of classic AuthHandler
