@@ -226,6 +226,7 @@ class Packetizer:
     def close(self):
         self.__closed = True
         self.__socket.close()
+        self._cancel_timer()
 
     def set_hexdump(self, hexdump):
         self.__dump_packets = hexdump
@@ -257,8 +258,17 @@ class Packetizer:
         self.__keepalive_callback = callback
         self.__keepalive_last = time.time()
 
+    def _cancel_timer(self):
+        timer = self.__timer
+        if timer is not None:
+            self.__timer = None
+            timer.cancel()
+            if timer is not threading.current_thread() and timer.is_alive():
+                timer.join()
+
     def read_timer(self):
         self.__timer_expired = True
+        self.__timer = None
 
     def start_handshake(self, timeout):
         """
@@ -268,7 +278,11 @@ class Packetizer:
 
         :param float timeout: amount of seconds to wait before timing out
         """
-        if not self.__timer:
+        if (
+            not self.__timer
+            and not self.__handshake_complete
+            and not self.__timer_expired
+        ):
             self.__timer = threading.Timer(float(timeout), self.read_timer)
             self.__timer.start()
 
@@ -282,8 +296,6 @@ class Packetizer:
 
         :return: handshake time out status, as a `bool`
         """
-        if not self.__timer:
-            return False
         if self.__handshake_complete:
             return False
         return self.__timer_expired
@@ -292,8 +304,8 @@ class Packetizer:
         """
         Tells `Packetizer` that the handshake has completed.
         """
-        if self.__timer:
-            self.__timer.cancel()
+        if self.__timer is not None or self.__timer_expired:
+            self._cancel_timer()
             self.__timer_expired = False
             self.__handshake_complete = True
 

@@ -20,8 +20,11 @@
 Some unit tests for the ssh2 protocol in Transport.
 """
 
+import gc
 import sys
+import time
 import unittest
+import weakref
 from hashlib import sha1
 
 from cryptography.hazmat.backends import default_backend
@@ -146,3 +149,88 @@ class PacketizerTest(unittest.TestCase):
 
         send = timeout()(p.send_message)
         self.assertRaises(EOFError, send, m)
+
+    def test_handshake_timer_released_on_complete(self):
+        rsock = LoopSocket()
+        wsock = LoopSocket()
+        rsock.link(wsock)
+
+        def run_handshake():
+            p = Packetizer(wsock)
+            ref = weakref.ref(p)
+            p.start_handshake(10.0)
+            p.complete_handshake()
+            assert not p.handshake_timed_out()
+            del p
+            return ref
+
+        gc.collect()
+        gc.disable()
+        try:
+            ref = run_handshake()
+            assert ref() is None
+        finally:
+            gc.enable()
+
+    def test_handshake_timer_released_on_close(self):
+        rsock = LoopSocket()
+        wsock = LoopSocket()
+        rsock.link(wsock)
+
+        def start_and_close():
+            p = Packetizer(wsock)
+            ref = weakref.ref(p)
+            p.start_handshake(10.0)
+            p.close()
+            del p
+            return ref
+
+        gc.collect()
+        gc.disable()
+        try:
+            ref = start_and_close()
+            assert ref() is None
+        finally:
+            gc.enable()
+
+    def test_handshake_timeout_still_reported(self):
+        rsock = LoopSocket()
+        wsock = LoopSocket()
+        rsock.link(wsock)
+        p = Packetizer(wsock)
+        p.start_handshake(0.01)
+        deadline = time.time() + 2.0
+        while not p.handshake_timed_out() and time.time() < deadline:
+            time.sleep(0.01)
+        assert p.handshake_timed_out()
+        p.complete_handshake()
+        assert not p.handshake_timed_out()
+        p.close()
+
+    def test_handshake_timer_released_on_expiry(self):
+        rsock = LoopSocket()
+        wsock = LoopSocket()
+        rsock.link(wsock)
+
+        def expire_handshake():
+            p = Packetizer(wsock)
+            ref = weakref.ref(p)
+            p.start_handshake(0.01)
+            deadline = time.time() + 2.0
+            while not p.handshake_timed_out() and time.time() < deadline:
+                time.sleep(0.01)
+            assert p.handshake_timed_out()
+            p.start_handshake(10.0)
+            del p
+            return ref
+
+        gc.collect()
+        gc.disable()
+        try:
+            ref = expire_handshake()
+            deadline = time.time() + 2.0
+            while ref() is not None and time.time() < deadline:
+                time.sleep(0.01)
+            assert ref() is None
+        finally:
+            gc.enable()

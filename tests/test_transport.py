@@ -20,6 +20,7 @@
 Some unit tests for the ssh2 protocol in Transport.
 """
 
+import gc
 import itertools
 import random
 import select
@@ -27,6 +28,7 @@ import socket
 import threading
 import time
 import unittest
+import weakref
 from binascii import hexlify
 from unittest.mock import Mock
 
@@ -1071,6 +1073,132 @@ class TransportTest(unittest.TestCase):
         # overridden case
         tweaked = Transport(sock=LoopSocket(), packetizer_class=MyPacketizer)
         assert tweaked.packetizer.__class__ is MyPacketizer
+
+    def test_closed_transports_freed_without_cyclic_gc(self):
+        host_key = RSAKey.from_private_key_file(_support("rsa.key"))
+        public_host_key = RSAKey(data=host_key.asbytes())
+
+        def connect_and_close():
+            left, right = socket.socketpair()
+            client, server = Transport(left), Transport(right)
+            refs = (
+                weakref.ref(client),
+                weakref.ref(server),
+                weakref.ref(client.packetizer),
+                weakref.ref(server.packetizer),
+            )
+            try:
+                server.add_server_key(host_key)
+                server.start_server(
+                    event=threading.Event(), server=NullServer()
+                )
+                client.connect(
+                    hostkey=public_host_key,
+                    username="slowdive",
+                    password="pygmalion",
+                )
+            finally:
+                client.close()
+                server.close()
+                client.join(2)
+                server.join(2)
+            assert not client.is_alive() and not server.is_alive()
+            del client, server
+            return refs
+
+        # Warm up once before measuring Timer counts.
+        connect_and_close()
+        gc.collect()
+        timers_before = sum(
+            type(obj) is threading.Timer for obj in gc.get_objects()
+        )
+        gc.disable()
+        try:
+            for _ in range(5):
+                refs = connect_and_close()
+                assert all(r() is None for r in refs)
+            timers_after = sum(
+                type(obj) is threading.Timer for obj in gc.get_objects()
+            )
+            assert timers_after == timers_before
+        finally:
+            gc.enable()
+
+    def test_failed_transport_with_saved_exception_freed_without_gc(self):
+        def fail_and_close():
+            left, right = socket.socketpair()
+            client, server = Transport(left), Transport(right)
+            server.get_security_options().ciphers = ("aes256-cbc",)
+            client.get_security_options().ciphers = ("aes128-cbc",)
+            refs = (weakref.ref(client), weakref.ref(server))
+            try:
+                server.add_server_key(
+                    RSAKey.from_private_key_file(_support("rsa.key"))
+                )
+                server.start_server(
+                    event=threading.Event(), server=NullServer()
+                )
+                try:
+                    client.connect()
+                except (SSHException, EOFError):
+                    pass
+            finally:
+                client.close()
+                server.close()
+                client.join(2)
+                server.join(2)
+            assert server.saved_exception is not None
+            del client, server
+            return refs
+
+        gc.collect()
+        gc.disable()
+        try:
+            refs = fail_and_close()
+            assert all(r() is None for r in refs)
+        finally:
+            gc.enable()
+
+    def test_mid_kex_disconnect_releases_kex_engine_without_gc(self):
+        class MidKexDropTransport(Transport):
+            def _negotiate_keys(self, m):
+                super()._negotiate_keys(m)
+                assert self.kex_engine is not None
+                self.packetizer.close()
+
+        def fail_mid_kex():
+            left, right = socket.socketpair()
+            client = MidKexDropTransport(left)
+            server = Transport(right)
+            refs = (weakref.ref(client), weakref.ref(server))
+            try:
+                server.add_server_key(
+                    RSAKey.from_private_key_file(_support("rsa.key"))
+                )
+                server.start_server(
+                    event=threading.Event(), server=NullServer()
+                )
+                try:
+                    client.connect()
+                except (SSHException, EOFError):
+                    pass
+                client.join(2)
+                assert client.kex_engine is None
+            finally:
+                client.close()
+                server.close()
+                client.join(2)
+                server.join(2)
+            del client, server
+            return refs
+
+        gc.collect()
+        gc.disable()
+        try:
+            refs = fail_mid_kex()
+            assert all(r() is None for r in refs)
+        finally:
+            gc.enable()
 
 
 # TODO: for now this is purely a regression test. It needs actual tests of the

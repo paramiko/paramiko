@@ -22,6 +22,7 @@ Some unit tests for HostKeys.
 
 from base64 import decodebytes
 from binascii import hexlify
+import gc
 import os
 import unittest
 
@@ -161,6 +162,39 @@ class HostKeysTest(unittest.TestCase):
                 pass  # Good
             else:
                 assert False, "Key was not deleted from Entry on delitem!"
+
+    def test_lookup_reuses_subdict_class(self):
+        hostdict = paramiko.HostKeys("hostfile.temp")
+        first = hostdict.lookup("secure.example.com")
+        second = hostdict.lookup("happy.example.com")
+        assert first is not None and second is not None
+        assert type(first) is type(second)
+
+        key_ed25519 = paramiko.Ed25519Key.from_private_key_file(
+            _support("ed25519.key")
+        )
+        first["ssh-ed25519"] = key_ed25519
+        assert hostdict["secure.example.com"]["ssh-ed25519"] == key_ed25519
+
+        gc.collect()
+        before = sum(
+            1
+            for obj in gc.get_objects()
+            if isinstance(obj, type) and obj.__name__ == "SubDict"
+        )
+        gc.disable()
+        try:
+            for _ in range(10):
+                res = hostdict.lookup("secure.example.com")
+                del res
+            during = sum(
+                1
+                for obj in gc.get_objects()
+                if isinstance(obj, type) and obj.__name__ == "SubDict"
+            )
+            assert during == before
+        finally:
+            gc.enable()
 
 
 class HostKeysTabsTest(HostKeysTest):
