@@ -151,6 +151,24 @@ import atexit
 atexit.register(_join_lingering_threads)
 
 
+def _clear_exception_tracebacks(exc):
+    """
+    Strip traceback references from an exception chain to avoid reference
+    cycles with stack frames when storing `saved_exception`.
+    """
+    seen = set()
+    stack = [exc]
+    while stack:
+        curr = stack.pop()
+        if curr is None or id(curr) in seen:
+            continue
+        seen.add(id(curr))
+        curr.__traceback__ = None
+        stack.append(curr.__cause__)
+        stack.append(curr.__context__)
+    return exc
+
+
 class Transport(threading.Thread, ClosingContextManager):
     """
     An SSH Transport attaches to a stream (usually a socket), negotiates an
@@ -701,10 +719,9 @@ class Transport(threading.Thread, ClosingContextManager):
         while True:
             event.wait(0.1)
             if not self.active:
-                e = self.get_exception()
-                if e is not None:
-                    raise e
-                raise SSHException("Negotiation failed.")
+                self._raise_exception(
+                    lambda: SSHException("Negotiation failed.")
+                )
             if event.is_set() or (
                 timeout is not None and time.time() >= max_time
             ):
@@ -769,10 +786,9 @@ class Transport(threading.Thread, ClosingContextManager):
         while True:
             event.wait(0.1)
             if not self.active:
-                e = self.get_exception()
-                if e is not None:
-                    raise e
-                raise SSHException("Negotiation failed.")
+                self._raise_exception(
+                    lambda: SSHException("Negotiation failed.")
+                )
             if event.is_set():
                 break
 
@@ -1051,10 +1067,9 @@ class Transport(threading.Thread, ClosingContextManager):
         while True:
             event.wait(0.1)
             if not self.active:
-                e = self.get_exception()
-                if e is None:
-                    e = SSHException("Unable to open channel.")
-                raise e
+                self._raise_exception(
+                    lambda: SSHException("Unable to open channel.")
+                )
             if event.is_set():
                 break
             elif start_ts + timeout < time.time():
@@ -1062,10 +1077,7 @@ class Transport(threading.Thread, ClosingContextManager):
         chan = self._channels.get(chanid)
         if chan is not None:
             return chan
-        e = self.get_exception()
-        if e is None:
-            e = SSHException("Unable to open channel.")
-        raise e
+        self._raise_exception(lambda: SSHException("Unable to open channel."))
 
     def request_port_forward(self, address, port, handler=None):
         """
@@ -1183,10 +1195,9 @@ class Transport(threading.Thread, ClosingContextManager):
         while True:
             self.completion_event.wait(0.1)
             if not self.active:
-                e = self.get_exception()
-                if e is not None:
-                    raise e
-                raise SSHException("Negotiation failed.")
+                self._raise_exception(
+                    lambda: SSHException("Negotiation failed.")
+                )
             if self.completion_event.is_set():
                 break
         return
@@ -1361,6 +1372,15 @@ class Transport(threading.Thread, ClosingContextManager):
                 self.auth_password(username, password)
 
         return
+
+    def _raise_exception(self, default_factory):
+        e = self.get_exception()
+        if e is None:
+            e = default_factory()
+        try:
+            raise e
+        finally:
+            del e
 
     def get_exception(self):
         """
@@ -2144,10 +2164,10 @@ class Transport(threading.Thread, ClosingContextManager):
                     ),
                 )
                 self._log(ERROR, util.tb_strings())
-                self.saved_exception = e
+                self.saved_exception = _clear_exception_tracebacks(e)
             except EOFError as e:
                 self._log(DEBUG, "EOF in transport thread")
-                self.saved_exception = e
+                self.saved_exception = _clear_exception_tracebacks(e)
             except socket.error as e:
                 if type(e.args) is tuple:
                     if e.args:
@@ -2157,11 +2177,11 @@ class Transport(threading.Thread, ClosingContextManager):
                 else:
                     emsg = e.args
                 self._log(ERROR, "Socket exception: " + emsg)
-                self.saved_exception = e
+                self.saved_exception = _clear_exception_tracebacks(e)
             except Exception as e:
                 self._log(ERROR, "Unknown exception: " + str(e))
                 self._log(ERROR, util.tb_strings())
-                self.saved_exception = e
+                self.saved_exception = _clear_exception_tracebacks(e)
             _active_threads.remove(self)
             for chan in list(self._channels.values()):
                 chan._unlink()
@@ -2179,7 +2199,11 @@ class Transport(threading.Thread, ClosingContextManager):
                     self.server_accept_cv.notify()
                 finally:
                     self.lock.release()
-            self.sock.close()
+            try:
+                self.sock.close()
+            finally:
+                self._handler_table.clear()
+                self.kex_engine = None
         except:
             # Don't raise spurious 'NoneType has no attribute X' errors when we
             # wake up during interpreter shutdown. Or rather -- raise
