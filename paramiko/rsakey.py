@@ -20,7 +20,7 @@
 RSA keys.
 """
 
-from typing import Optional
+from typing import ClassVar, Optional
 
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.backends import default_backend
@@ -39,6 +39,7 @@ class RSAKey(PKey):
     """
 
     name = "ssh-rsa"
+    identity_suffix: ClassVar[str] = "rsa"
     HASHES = {
         "rsa-sha2-256": hashes.SHA256,
         "rsa-sha2-256-cert-v01@openssh.com": hashes.SHA256,
@@ -132,8 +133,12 @@ class RSAKey(PKey):
         return isinstance(self.key, rsa.RSAPrivateKey)
 
     def sign_ssh_data(self, data, algorithm=None):
+        # Default to strongest implemented algorithm when unspecified. (We used
+        # to have an 'obvious' default prior to the SHA2 era, but that's no
+        # longer the case, but here it's better to guess and default to
+        # best-possible, than to just blow up.
         if algorithm is None:
-            algorithm = self.name
+            algorithm = "rsa-sha2-512"
         sig = self.key.sign(
             data,
             padding=padding.PKCS1v15(),
