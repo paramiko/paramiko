@@ -82,6 +82,7 @@ class AuthHandler:
         # for server mode:
         self.auth_username = None
         self.auth_fail_count = 0
+        self._interactive_query_pending = False
 
     def _log(self, *args):
         return self.transport._log(*args)
@@ -392,6 +393,7 @@ class AuthHandler:
 
     def _interactive_query(self, q):
         # make interactive query instead of response
+        self._interactive_query_pending = True
         m = Message()
         m.add_byte(cMSG_USERAUTH_INFO_REQUEST)
         m.add_string(q.name)
@@ -415,6 +417,7 @@ class AuthHandler:
         if self.authenticated:
             # ignore
             return
+        self._interactive_query_pending = False
         username = m.get_text()
         service = m.get_text()
         method = m.get_text()
@@ -521,7 +524,11 @@ class AuthHandler:
                 self._interactive_query(result)
                 return
         else:
-            result = self.transport.server_object.check_auth_none(username)
+            self._log(
+                WARNING,
+                "Auth rejected: unknown auth method {!r}".format(method),
+            )
+            result = AUTH_FAILED
         # okay, send result
         self._send_auth_result(username, method, result)
 
@@ -594,6 +601,20 @@ class AuthHandler:
     def _parse_userauth_info_response(self, m):
         if not self.transport.server_mode:
             raise SSHException("Illegal info response from server")
+        if not self._interactive_query_pending:
+            # Responses are only valid after we issued an interactive
+            # query; never invoke the server callback (which receives no
+            # username) for unsolicited responses.
+            self._log(
+                WARNING,
+                "Auth rejected: interactive response without a pending "
+                "interactive query",
+            )
+            self._send_auth_result(
+                self.auth_username or "", "keyboard-interactive", AUTH_FAILED
+            )
+            return
+        self._interactive_query_pending = False
         n = m.get_int()
         responses = []
         for i in range(n):
