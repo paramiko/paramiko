@@ -93,12 +93,16 @@ def test_unsolicited_interactive_response_rejected():
 
 def test_solicited_interactive_response_still_works():
     transport, handler = _handler()
-    handler._parse_userauth_request(_auth_request("commie", "keyboard-interactive"))
+    handler._parse_userauth_request(
+        _auth_request("commie", "keyboard-interactive")
+    )
     handler._parse_userauth_info_response(_info_response(["123456"]))
     assert handler.authenticated
     # A second response without a new query is rejected / ignored post-auth
     handler2_transport, handler2 = _handler()
-    handler2._parse_userauth_request(_auth_request("commie", "keyboard-interactive"))
+    handler2._parse_userauth_request(
+        _auth_request("commie", "keyboard-interactive")
+    )
     handler2._parse_userauth_info_response(_info_response(["000000"]))
     assert not handler2.authenticated
     handler2._parse_userauth_info_response(_info_response(["123456"]))
