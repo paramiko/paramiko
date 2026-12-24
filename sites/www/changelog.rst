@@ -2,6 +2,11 @@
 Changelog
 =========
 
+- :bug:`724` `~paramiko.sftp_client.SFTPClient.get` now waits for the first
+  successful remote read before creating or truncating the local file. This
+  preserves existing files when the session is closed or the remote file is
+  missing. Thanks to ``@dmitrytokarev`` for the report, ``@MrMino`` for the
+  suggestion and Bharani Kudala for the patch.
 - :release:`5.0.1 <2026-10-17>`
 - :bug:`2462` (w/ earlier fix attempts :issue:`2475` and :issue:`2465`) An API
   gap between `~paramiko.agent.AgentKey` and the other, 'concrete'

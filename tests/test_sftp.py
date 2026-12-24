@@ -30,6 +30,7 @@ import warnings
 from binascii import hexlify
 from io import StringIO
 from tempfile import mkstemp
+from unittest.mock import patch
 
 import pytest
 
@@ -565,6 +566,43 @@ class TestSFTP:
 
         os.unlink(localname)
         sftp.unlink(sftp.FOLDER + "/bunny.txt")
+
+    def test_get_on_closed_session_does_not_create_file(self, sftp, tmp_path):
+        local = tmp_path / "download"
+        sftp.close()
+        with pytest.raises(socket.error, match="Socket is closed"):
+            sftp.get(sftp.FOLDER + "/remote", local)
+        assert not local.exists()
+
+    def test_get_missing_file_preserves_local_file(self, sftp, tmp_path):
+        local = tmp_path / "download"
+        local.write_bytes(b"original")
+        with pytest.raises(FileNotFoundError):
+            sftp.get(sftp.FOLDER + "/missing", local)
+        assert local.read_bytes() == b"original"
+
+    def test_get_first_read_error_preserves_local_file(self, sftp, tmp_path):
+        remote = sftp.FOLDER + "/remote"
+        with sftp.open(remote, "wb") as f:
+            f.write(b"new")
+        local = tmp_path / "download"
+        local.write_bytes(b"original")
+        error = OSError("read failed")
+        with patch("paramiko.SFTPFile.read", side_effect=error):
+            with pytest.raises(OSError, match="read failed"):
+                sftp.get(remote, local, prefetch=False)
+        assert local.read_bytes() == b"original"
+
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_get_empty_file(self, sftp, tmp_path, existing):
+        remote = sftp.FOLDER + "/empty"
+        with sftp.open(remote, "wb"):
+            pass
+        local = tmp_path / "download"
+        if existing:
+            local.write_bytes(b"original")
+        sftp.get(remote, local)
+        assert local.read_bytes() == b""
 
     def test_get_without_prefetch(self, sftp):
         """

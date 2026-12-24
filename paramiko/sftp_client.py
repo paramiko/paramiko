@@ -87,6 +87,25 @@ def _to_unicode(s):
 b_slash = b"/"
 
 
+class _DownloadWriter(ClosingContextManager):
+    """Open the local file only after the first successful remote read."""
+
+    def __init__(self, path):
+        self.path = path
+        self.file = None
+
+    def write(self, data):
+        # _transfer_with_callback writes even the empty read at EOF, so a
+        # successful zero-byte download still creates or truncates the file.
+        if self.file is None:
+            self.file = open(self.path, "wb")
+        return self.file.write(data)
+
+    def close(self):
+        if self.file is not None:
+            self.file.close()
+
+
 class SFTPClient(BaseSFTP, ClosingContextManager):
     """
     SFTP client object.
@@ -836,7 +855,7 @@ class SFTPClient(BaseSFTP, ClosingContextManager):
         .. versionchanged:: 3.3
             Added ``max_concurrent_prefetch_requests``.
         """
-        with open(localpath, "wb") as fl:
+        with _DownloadWriter(localpath) as fl:
             size = self.getfo(
                 remotepath,
                 fl,
