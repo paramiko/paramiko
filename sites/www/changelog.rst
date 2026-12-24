@@ -2,6 +2,9 @@
 Changelog
 =========
 
+- :bug:`2285` Honor ``ProxyJump none`` in `~paramiko.config.SSHConfig`,
+  like ``ProxyCommand none``, so a specific host can opt out of a jump host
+  configured for a broader pattern.
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
