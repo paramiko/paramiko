@@ -84,8 +84,11 @@ Paramiko releases) are included. A keyword by itself means no known departures.
 
     - Honors :ref:`token expansion <TOKENS>`.
     - When a lookup would result in an effective ``ProxyCommand none``,
-      Paramiko (as of 1.x-2.x) strips it from the resulting dict entirely. A
-      later major version may retain the ``"none"`` marker for clarity's sake.
+      Paramiko retains the key in the resulting dict with a value of ``None``,
+      disabling any proxy command configured for a broader pattern.
+- ``ProxyJump``: when a lookup would result in an effective
+  ``ProxyJump none``, Paramiko likewise retains the key with a value of
+  ``None``, disabling any jump host configured for a broader pattern.
 
 - ``User``: supplies potential values for ``%u`` :ref:`token expansion
   <TOKENS>`.

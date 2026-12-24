@@ -156,10 +156,10 @@ class SSHConfig:
                     context["host"] = self._get_hosts(value)
                 else:
                     context["matches"] = self._get_matches(value)
-            # Special-case for noop ProxyCommands
-            elif key == "proxycommand" and value.lower() == "none":
+            # Special-case for noop ProxyCommands and ProxyJumps
+            elif key in ("proxycommand", "proxyjump") and value.lower() == "none":
                 # Store 'none' as None - not as a string implying that the
-                # proxycommand is the literal shell command "none"!
+                # value is the literal string "none"!
                 context["config"][key] = None
             # All other keywords get stored, directly or via append
             else:
