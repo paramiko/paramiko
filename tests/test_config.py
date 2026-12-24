@@ -1046,3 +1046,17 @@ class TestFinalMatching(object):
     def test_negated(self):
         result = load_config("match-final").lookup("jump")
         assert result["port"] == "1003"
+
+
+def test_proxyjump_none_disables_jump_host():
+    config = SSHConfig.from_text(
+        "Host direct\n    ProxyJump none\n"
+        "Host *\n    ProxyJump bastion.example.com\n"
+    )
+    assert config.lookup("direct")["proxyjump"] is None
+    assert config.lookup("other")["proxyjump"] == "bastion.example.com"
+
+
+def test_proxyjump_none_is_case_insensitive():
+    config = SSHConfig.from_text("Host direct\n    ProxyJump None\n")
+    assert config.lookup("direct")["proxyjump"] is None
