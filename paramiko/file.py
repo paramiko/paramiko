@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with Paramiko; if not, write to the Free Software Foundation, Inc.,
 # 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301 USA.
+import socket
 from io import BytesIO
 
 from paramiko.common import (
@@ -184,6 +185,10 @@ class BufferedFile(ClosingContextManager):
                     new_data = self._read(self._DEFAULT_BUFSIZE)
                 except EOFError:
                     new_data = None
+                except socket.timeout:
+                    if result:
+                        break
+                    raise
                 if (new_data is None) or (len(new_data) == 0):
                     break
                 result.extend(new_data)
@@ -203,6 +208,10 @@ class BufferedFile(ClosingContextManager):
                 new_data = self._read(read_size)
             except EOFError:
                 new_data = None
+            except socket.timeout:
+                if self._rbuffer:
+                    break
+                raise
             if (new_data is None) or (len(new_data) == 0):
                 break
             self._rbuffer += new_data
@@ -275,6 +284,9 @@ class BufferedFile(ClosingContextManager):
                 new_data = self._read(n)
             except EOFError:
                 new_data = None
+            except socket.timeout:
+                self._rbuffer = line
+                raise
             if (new_data is None) or (len(new_data) == 0):
                 self._rbuffer = bytes()
                 self._pos += len(line)
