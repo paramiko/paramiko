@@ -1,4 +1,7 @@
+import socket
 from unittest.mock import patch, MagicMock
+
+import pytest
 
 from paramiko import Channel, ChannelFile, ChannelStderrFile, ChannelStdinFile
 
@@ -20,6 +23,21 @@ class ChannelFileBase:
         cf.read(100)
         chan.recv.assert_called_once_with(100)
 
+    def test_read_returns_available_bytes_on_timeout(self):
+        chan = MagicMock()
+        chan.recv.side_effect = [
+            b"0\n",
+            socket.timeout(),
+            socket.timeout(),
+            b"1\n",
+            socket.timeout(),
+        ]
+        cf = self.klass(chan)
+        assert cf.read(10) == b"0\n"
+        with pytest.raises(socket.timeout):
+            cf.read(10)
+        assert cf.read(10) == b"1\n"
+
     def test_write_calls_channel_sendall(self):
         chan = MagicMock()
         cf = self.klass(chan, mode="w")
@@ -37,6 +55,21 @@ class TestChannelStderrFile:
         cf = ChannelStderrFile(chan)
         cf.read(100)
         chan.recv_stderr.assert_called_once_with(100)
+
+    def test_read_returns_available_bytes_on_timeout(self):
+        chan = MagicMock()
+        chan.recv_stderr.side_effect = [
+            b"err0\n",
+            socket.timeout(),
+            socket.timeout(),
+            b"err1\n",
+            socket.timeout(),
+        ]
+        cf = ChannelStderrFile(chan)
+        assert cf.read(10) == b"err0\n"
+        with pytest.raises(socket.timeout):
+            cf.read(10)
+        assert cf.read(10) == b"err1\n"
 
     def test_write_calls_channel_sendall(self):
         chan = MagicMock()
