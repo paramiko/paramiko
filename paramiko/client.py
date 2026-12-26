@@ -468,9 +468,9 @@ class SSHClient(ClosingContextManager):
         if key_filename is None:
             key_filenames = []
         elif isinstance(key_filename, str):
-            key_filenames = [key_filename]
+            key_filenames = [key_filename] if key_filename else []
         else:
-            key_filenames = key_filename
+            key_filenames = [filename for filename in key_filename if filename]
 
         self._auth(
             username,
