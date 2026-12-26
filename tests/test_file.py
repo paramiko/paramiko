@@ -20,6 +20,7 @@
 Some unit tests for the BufferedFile abstraction.
 """
 
+import socket
 import unittest
 from io import BytesIO
 
@@ -48,6 +49,25 @@ class LoopbackFile(BufferedFile):
     def _write(self, data):
         self.buffer.write(data)
         return len(data)
+
+
+class ScriptedTimeoutFile(BufferedFile):
+    """
+    BufferedFile returning scripted chunks or raising scripted exceptions.
+    """
+
+    def __init__(self, responses, mode="r", bufsize=-1):
+        BufferedFile.__init__(self)
+        self._set_mode(mode, bufsize)
+        self._responses = iter(responses)
+        self.read_sizes = []
+
+    def _read(self, size):
+        self.read_sizes.append(size)
+        item = next(self._responses, b"")
+        if isinstance(item, BaseException):
+            raise item
+        return item
 
 
 class BufferedFileTest(unittest.TestCase):
@@ -161,6 +181,111 @@ class BufferedFileTest(unittest.TestCase):
             + b"need to close them again.\n",
         )
         f.close()
+
+    def test_read_returns_partial_data_on_timeout(self):
+        f = ScriptedTimeoutFile(
+            [
+                b"0\n",
+                socket.timeout(),
+                socket.timeout(),
+                b"1\n",
+                socket.timeout(),
+            ]
+        )
+        self.assertEqual(f.read(10), b"0\n")
+        self.assertEqual(f.tell(), 2)
+        self.assertRaises(socket.timeout, f.read, 10)
+        self.assertEqual(f.read(10), b"1\n")
+        self.assertEqual(f.tell(), 4)
+        f.close()
+
+    def test_read_all_returns_partial_data_on_timeout(self):
+        f = ScriptedTimeoutFile(
+            [b"chunk1", socket.timeout(), socket.timeout(), b"chunk2", b""]
+        )
+        self.assertEqual(f.read(), b"chunk1")
+        self.assertEqual(f.tell(), 6)
+        self.assertRaises(socket.timeout, f.read)
+        self.assertEqual(f.read(), b"chunk2")
+        self.assertEqual(f.tell(), 12)
+        f.close()
+
+    def test_readline_preserves_partial_buffer_on_timeout(self):
+        f = ScriptedTimeoutFile(
+            [b"hello ", socket.timeout(), b"world\n", b""], mode="rb"
+        )
+        self.assertRaises(socket.timeout, f.readline)
+        self.assertEqual(f.tell(), 0)
+        self.assertEqual(f.readline(), b"hello world\n")
+        self.assertEqual(f.tell(), 12)
+        f.close()
+
+    def test_read_drains_prepopulated_buffer_on_immediate_timeout(self):
+        f = ScriptedTimeoutFile(
+            [b"hello ", socket.timeout(), socket.timeout(), socket.timeout()],
+            mode="rb",
+        )
+        self.assertRaises(socket.timeout, f.readline)
+        self.assertEqual(f.read(10), b"hello ")
+        self.assertEqual(f.tell(), 6)
+        self.assertRaises(socket.timeout, f.read, 10)
+        f.close()
+
+        f2 = ScriptedTimeoutFile(
+            [b"hello ", socket.timeout(), socket.timeout(), socket.timeout()],
+            mode="rb",
+        )
+        self.assertRaises(socket.timeout, f2.readline)
+        self.assertEqual(f2.read(-1), b"hello ")
+        self.assertEqual(f2.tell(), 6)
+        self.assertRaises(socket.timeout, f2.read, -1)
+        f2.close()
+
+    def test_read_buffered_mode_returns_partial_data_on_timeout(self):
+        f = ScriptedTimeoutFile(
+            [b"0\n", socket.timeout(), socket.timeout()],
+            mode="rb",
+            bufsize=16,
+        )
+        self.assertEqual(f.read(10), b"0\n")
+        self.assertEqual(f.tell(), 2)
+        self.assertEqual(f.read_sizes, [16, 16])
+        self.assertRaises(socket.timeout, f.read, 10)
+        f.close()
+
+    def test_readinto_returns_partial_data_on_timeout(self):
+        f = ScriptedTimeoutFile(
+            [b"0\n", socket.timeout(), socket.timeout()], mode="rb"
+        )
+        buf = bytearray(10)
+        n = f.readinto(buf)
+        self.assertEqual(n, 2)
+        self.assertEqual(bytes(buf[:n]), b"0\n")
+        self.assertEqual(f.tell(), 2)
+        self.assertRaises(socket.timeout, f.readinto, buf)
+        f.close()
+
+    def test_readline_size_limit_and_universal_newlines_on_timeout(self):
+        f = ScriptedTimeoutFile(
+            [b"ab", socket.timeout(), b"cdef\n", b""], mode="rb"
+        )
+        self.assertRaises(socket.timeout, f.readline, 5)
+        self.assertEqual(f.readline(5), b"abcde")
+        self.assertEqual(f.readline(), b"f\n")
+        self.assertEqual(f.tell(), 7)
+        f.close()
+
+        fu = ScriptedTimeoutFile(
+            [b"a\r", b"\nhello ", socket.timeout(), b"world\n", b""],
+            mode="rU",
+        )
+        self.assertEqual(fu.readline(), "a\n")
+        self.assertTrue(fu._at_trailing_cr)
+        self.assertRaises(socket.timeout, fu.readline)
+        self.assertFalse(fu._at_trailing_cr)
+        self.assertEqual(fu.readline(), "hello world\n")
+        self.assertEqual(fu.newlines, (b"\r\n", b"\n"))
+        fu.close()
 
     def test_readable(self):
         f = LoopbackFile("r")
