@@ -874,6 +874,45 @@ class TestMatchHost:
         with raises(ConfigParseError):
             load_config("match-host-no-arg")
 
+    def test_keyword_case_is_case_insensitive(self):
+        # ssh_config(5): keywords are case-insensitive (arguments are not).
+        config = SSHConfig.from_text(
+            """
+Match Host test,test.paramiko.com,1.2.3.4
+    HostName test.paramiko.com
+    Port 23
+
+Host test2
+    HostName test2.com
+    Port 24
+
+Host *
+    Port 22
+"""
+        )
+        # Uppercase Match keyword still matches its intended host
+        assert config.lookup("test") == {
+            "hostname": "test.paramiko.com",
+            "port": "23",
+        }
+        # Non-matching host must not inherit the Match block (regression for #2389)
+        assert config.lookup("test2")["port"] == "24"
+
+    def test_keyword_negation_is_case_insensitive(self):
+        config = SSHConfig.from_text(
+            """
+Match !Host blocked.example
+    Port 24
+
+Host *
+    Port 22
+"""
+        )
+        # Negated uppercase keyword still excludes its target
+        assert config.lookup("blocked.example")["port"] == "22"
+        # ...and still matches every other host
+        assert config.lookup("other.example")["port"] == "24"
+
 
 class TestMatchOriginalHost:
     def test_matches_target_host_not_hostname(self):
