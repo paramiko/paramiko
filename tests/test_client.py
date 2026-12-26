@@ -257,6 +257,19 @@ class SSHClientTest(ClientTest):
         """
         self._test_connection(key_filename=_support("rsa.key"))
 
+    def test_empty_key_filename(self):
+        """
+        An empty key_filename is treated as no key file, so other auth methods
+        can still be tried.
+        """
+        self._test_connection(password="pygmalion", key_filename="")
+
+    def test_empty_key_filename_in_list(self):
+        """
+        Empty entries in a key_filename list are skipped.
+        """
+        self._test_connection(key_filename=["", _support("rsa.key")])
+
     def test_client_ecdsa(self):
         """
         verify that SSHClient works with an ECDSA key.
