@@ -895,7 +895,7 @@ Host *
             "hostname": "test.paramiko.com",
             "port": "23",
         }
-        # Non-matching host must not inherit the Match block (regression for #2389)
+        # Non-matching host must not inherit the Match block (issue #2389)
         assert config.lookup("test2")["port"] == "24"
 
     def test_keyword_negation_is_case_insensitive(self):
