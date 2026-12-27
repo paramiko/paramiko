@@ -461,12 +461,16 @@ class SSHConfig:
             "%u": user,
             "~": homedir,
         }
-        # Do the thing with the stuff
-        tokenized = value
-        for find, replace in replacements.items():
-            if find not in allowed_tokens:
-                continue
-            tokenized = tokenized.replace(find, str(replace))
+        # Do the thing with the stuff. One pass, so a literal %% is not
+        # rescanned as the start of a token (e.g. %%h stays a literal %h).
+        tokens = ["%%"] + [t for t in sorted(replacements, key=len, reverse=True) if t in allowed_tokens]
+        token_re = re.compile("|".join(re.escape(t) for t in tokens))
+
+        def substitute(match):
+            token = match.group(0)
+            return "%" if token == "%%" else str(replacements[token])
+
+        tokenized = token_re.sub(substitute, value)
         # TODO: log? eg that value -> tokenized
         return tokenized
 

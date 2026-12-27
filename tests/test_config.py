@@ -192,6 +192,27 @@ Host *
         ):
             assert config.lookup(host)["proxycommand"] == val
 
+    def test_proxycommand_percent_escape(self):
+        """%% is a literal percent, and %%h is a literal %h."""
+        config = SSHConfig.from_text(
+            """
+Host web
+    HostName 10.0.0.1
+    ProxyCommand echo 100%% %h
+"""
+        )
+        assert config.lookup("web")["proxycommand"] == "echo 100% 10.0.0.1"
+
+    def test_percent_before_token_is_not_rescanned(self):
+        config = SSHConfig.from_text(
+            """
+Host web
+    HostName 10.0.0.1
+    ProxyCommand echo %%h
+"""
+        )
+        assert config.lookup("web")["proxycommand"] == "echo %h"
+
     def test_proxycommand_tilde_expansion(self):
         """
         Tilde (~) should be expanded inside ProxyCommand
