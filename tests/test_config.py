@@ -1046,3 +1046,17 @@ class TestFinalMatching(object):
     def test_negated(self):
         result = load_config("match-final").lookup("jump")
         assert result["port"] == "1003"
+
+
+class TestSSHConfigComments:
+    def test_trailing_comment_is_stripped(self):
+        cfg = SSHConfig.from_text("Host web\n    User admin # backup\n")
+        assert cfg.lookup("web")["user"] == "admin"
+
+    def test_quoted_hash_is_kept(self):
+        cfg = SSHConfig.from_text('Host web\n    User "ad # min" # tail\n')
+        assert cfg.lookup("web")["user"] == "ad # min"
+
+    def test_hash_without_space_is_kept(self):
+        cfg = SSHConfig.from_text("Host web\n    User admin#frag\n")
+        assert cfg.lookup("web")["user"] == "admin#frag"

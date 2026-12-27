@@ -42,6 +42,25 @@ from .ssh_exception import ConfigParseError, CouldNotCanonicalize
 SSH_PORT = 22
 
 
+def _strip_trailing_comment(line):
+    """
+    Remove a trailing comment from a config line.
+
+    A comment starts at a # outside quotes that follows whitespace. A # inside
+    a quoted string or attached to a value (admin#frag) is kept.
+    """
+    quote = None
+    for index, char in enumerate(line):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in ("'", '"'):
+            quote = char
+        elif char == "#" and (index == 0 or line[index - 1].isspace()):
+            return line[:index].rstrip()
+    return line
+
+
 class SSHConfig:
     """
     Representation of config information as stored in the format used by
@@ -135,6 +154,9 @@ class SSHConfig:
             # Skip blanks, comments
             if not line or line.startswith("#"):
                 continue
+            # Strip trailing comments, but not a # inside a quoted value or
+            # one that is part of the value itself (e.g. "User admin#frag").
+            line = _strip_trailing_comment(line)
 
             # Parse line into key, value
             match = re.match(self.SETTINGS_REGEX, line)

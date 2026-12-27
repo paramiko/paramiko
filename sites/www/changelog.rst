@@ -2,6 +2,10 @@
 Changelog
 =========
 
+- :bug:`2726` `~paramiko.config.SSHConfig` now strips trailing ``#`` comments
+  from values, so ``User admin # backup`` yields ``admin`` as OpenSSH does. A
+  ``#`` inside quotes or attached to a value (``admin#frag``) is kept.
+
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
