@@ -2,6 +2,9 @@
 Changelog
 =========
 
+- :bug:`-` `~paramiko.config.SSHConfig` now expands the ``%n`` token in
+  ``ProxyCommand`` and ``ProxyJump`` values, matching OpenSSH's ssh_config.
+
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
