@@ -192,6 +192,27 @@ Host *
         ):
             assert config.lookup(host)["proxycommand"] == val
 
+    def test_proxycommand_n_token_interpolation(self):
+        """%n is the original remote hostname, as OpenSSH expands it."""
+        config = SSHConfig.from_text(
+            """
+Host web
+    HostName 10.0.0.1
+    ProxyCommand ssh jump %n
+"""
+        )
+        assert config.lookup("web")["proxycommand"] == "ssh jump web"
+
+    def test_proxyjump_n_token_interpolation(self):
+        config = SSHConfig.from_text(
+            """
+Host web
+    HostName 10.0.0.1
+    ProxyJump jump@%n
+"""
+        )
+        assert config.lookup("web")["proxyjump"] == "jump@web"
+
     def test_proxycommand_tilde_expansion(self):
         """
         Tilde (~) should be expanded inside ProxyCommand
