@@ -222,10 +222,7 @@ class SSHConfig:
         """
         # First pass
         options = self._lookup(hostname=hostname)
-        # Inject HostName if it was not set (this used to be done incidentally
-        # during tokenization, for some reason).
-        if "hostname" not in options:
-            options["hostname"] = hostname
+
         # Handle canonicalization
         canon = options.get("canonicalizehostname", None) in ("yes", "always")
         maxdots = int(options.get("canonicalizemaxdots", 1))
@@ -234,8 +231,6 @@ class SSHConfig:
             # implementation for CanonicalDomains is 'split on any whitespace'.
             domains = options["canonicaldomains"].split()
             hostname = self.canonicalize(hostname, options, domains)
-            # Overwrite HostName again here (this is also what OpenSSH does)
-            options["hostname"] = hostname
             options = self._lookup(
                 hostname, options, canonical=True, final=True
             )
@@ -243,6 +238,12 @@ class SSHConfig:
             options = self._lookup(
                 hostname, options, canonical=False, final=True
             )
+
+        # Inject HostName if it was not set (this used to be done incidentally
+        # during tokenization, for some reason).
+        if "hostname" not in options:
+            options["hostname"] = hostname
+
         return options
 
     def _lookup(self, hostname, options=None, canonical=False, final=False):
