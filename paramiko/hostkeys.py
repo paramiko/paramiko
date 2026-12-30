@@ -26,7 +26,7 @@ from hashlib import sha1
 from hmac import HMAC
 
 from paramiko.pkey import PKey, UnknownKeyType
-from paramiko.ssh_exception import SSHException
+from paramiko.ssh_exception import InvalidHostKey, SSHException
 from paramiko.util import b, constant_time_bytes_eq, get_logger, u
 
 
@@ -91,7 +91,10 @@ class HostKeys(MutableMapping):
                     continue
                 try:
                     entry = HostKeyEntry.from_line(line, lineno)
-                except SSHException:
+                except (SSHException, InvalidHostKey, ValueError):
+                    # Skip lines with unparseable keys (bad base64, or key
+                    # material rejected by the underlying crypto library)
+                    # instead of aborting the whole file, matching OpenSSH.
                     continue
                 if entry is not None:
                     _hostnames = entry.hostnames
