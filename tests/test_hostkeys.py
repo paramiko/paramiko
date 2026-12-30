@@ -83,6 +83,23 @@ class HostKeysTest(unittest.TestCase):
         ).upper()
         self.assertEqual(b"E6684DB30E109B67B70FF1DC5C7F1363", fp)
 
+    def test_load_skips_invalid_lines(self):
+        # A single problematic line (bad base64, or key material the
+        # crypto library rejects with ValueError) must not abort loading
+        # the rest of the file.
+        with open("hostfile.temp", "w") as f:
+            f.write("badb64.example.com ssh-rsa !!!not-base64!!!\n")
+            f.write(
+                "truncated.example.com ssh-ed25519 "
+                "AAAAC3NzaC1lZDI1NTE5AAAABXNob3J0\n"
+            )
+            f.write(test_hosts_file)
+        hostdict = paramiko.HostKeys("hostfile.temp")
+        assert len(hostdict) == 4
+        self.assertTrue("secure.example.com" in hostdict)
+        self.assertTrue("badb64.example.com" not in hostdict)
+        self.assertTrue("truncated.example.com" not in hostdict)
+
     def test_add(self):
         hostdict = paramiko.HostKeys("hostfile.temp")
         hh = "|1|BMsIC6cUIP2zBuXR3t2LRcJYjzM=|hpkJMysjTk/+zzUUzxQEa2ieq6c="
