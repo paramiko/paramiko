@@ -77,6 +77,28 @@ class BufferedPipeTest(unittest.TestCase):
         data = p.read(1, 1.0)
         self.assertEqual(b"", data)
 
+    def test_read_returns_data_or_eof_when_deadline_expires(self):
+        class LateWakeCV:
+            def __init__(self, action):
+                self._action = action
+
+            def wait(self, timeout=None):
+                time.sleep(timeout + 0.02)
+                self._action()
+
+        p_data = BufferedPipe()
+        p_data._cv = LateWakeCV(lambda: p_data._buffer_frombytes(b"ok"))
+        self.assertEqual(b"ok", p_data.read(2, timeout=0.05))
+
+        p_eof = BufferedPipe()
+        p_eof._cv = LateWakeCV(lambda: setattr(p_eof, "_closed", True))
+        self.assertEqual(b"", p_eof.read(2, timeout=0.05))
+
+        p_timeout = BufferedPipe()
+        p_timeout._cv = LateWakeCV(lambda: None)
+        with self.assertRaises(PipeTimeout):
+            p_timeout.read(2, timeout=0.05)
+
     def test_or_pipe(self):
         p = pipe.make_pipe()
         p1, p2 = pipe.make_or_pipe(p)

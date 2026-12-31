@@ -146,12 +146,12 @@ class BufferedPipe:
                 # loop here in case we get woken up but a different thread has
                 # grabbed everything in the buffer.
                 while (len(self._buffer) == 0) and not self._closed:
+                    if timeout is not None and timeout <= 0.0:
+                        raise PipeTimeout()
                     then = time.time()
                     self._cv.wait(timeout)
                     if timeout is not None:
                         timeout -= time.time() - then
-                        if timeout <= 0.0:
-                            raise PipeTimeout()
 
             # something's in the buffer and we have the lock!
             if len(self._buffer) <= nbytes:
