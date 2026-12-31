@@ -94,6 +94,24 @@ class HostKeysTest(unittest.TestCase):
         self.assertEqual(b"7EC91BB336CB6D810B124B1353C32396", fp)
         self.assertTrue(hostdict.check("foo.example.com", key))
 
+    def test_lookup_case_insensitive(self):
+        hostdict = paramiko.HostKeys("hostfile.temp")
+        # Plain entries match regardless of case, as DNS names do.
+        assert hostdict.lookup("SECURE.EXAMPLE.COM") is not None
+        assert hostdict.lookup("Secure.Example.Com") is not None
+        key = paramiko.RSAKey(data=decodebytes(keyblob))
+        assert hostdict.check("HAPPY.EXAMPLE.COM", key)
+        # Hashed entries are hashed from the lowercased hostname by
+        # OpenSSH, so a mixed-case lookup must still find them.
+        hh = "|1|BMsIC6cUIP2zBuXR3t2LRcJYjzM=|hpkJMysjTk/+zzUUzxQEa2ieq6c="
+        hostdict.add(hh, "ssh-rsa", key)
+        assert hostdict.lookup("Foo.Example.COM") is not None
+        assert hostdict.check("FOO.EXAMPLE.COM", key)
+        # Adding a case variant replaces rather than duplicates.
+        hostdict.add("secure.example.com", "ssh-rsa", key)
+        hostdict.add("SECURE.EXAMPLE.COM", "ssh-rsa", key)
+        assert len(hostdict) == 5
+
     def test_dict(self):
         hostdict = paramiko.HostKeys("hostfile.temp")
         self.assertTrue("secure.example.com" in hostdict)
