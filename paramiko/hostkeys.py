@@ -64,7 +64,9 @@ class HostKeys(MutableMapping):
         :param .PKey key: the key to add
         """
         for e in self._entries:
-            if (hostname in e.hostnames) and (e.key.get_name() == keytype):
+            if any(
+                self._hostnames_equal(hostname, h) for h in e.hostnames
+            ) and (e.key.get_name() == keytype):
                 e.key = key
                 return
         self._entries.append(HostKeyEntry([hostname], key))
@@ -187,6 +189,14 @@ class HostKeys(MutableMapping):
             return None
         return SubDict(hostname, entries, self)
 
+    @staticmethod
+    def _hostnames_equal(a, b):
+        # Hashed hostnames are base64 and case-sensitive; plain hostnames
+        # (including "[host]:port" forms) are DNS names and are not.
+        if a.startswith("|1|") or b.startswith("|1|"):
+            return a == b
+        return a.casefold() == b.casefold()
+
     def _hostname_matches(self, hostname, entry):
         """
         Tests whether ``hostname`` string matches given SubDict ``entry``.
@@ -194,13 +204,18 @@ class HostKeys(MutableMapping):
         :returns bool:
         """
         for h in entry.hostnames:
-            if (
-                h == hostname
-                or h.startswith("|1|")
-                and not hostname.startswith("|1|")
-                and constant_time_bytes_eq(self.hash_host(hostname, h), h)
-            ):
+            if self._hostnames_equal(h, hostname):
                 return True
+            if h.startswith("|1|") and not hostname.startswith("|1|"):
+                # OpenSSH lowercases hostnames before hashing them into
+                # known_hosts, so hash the lowercased form too. The
+                # as-given form is kept for entries hashed from a
+                # mixed-case hostname by other tools.
+                for candidate in {hostname, hostname.lower()}:
+                    if constant_time_bytes_eq(
+                        self.hash_host(candidate, h), h
+                    ):
+                        return True
         return False
 
     def check(self, hostname, key):
@@ -258,7 +273,9 @@ class HostKeys(MutableMapping):
         for key_type in entry.keys():
             found = False
             for e in self._entries:
-                if (hostname in e.hostnames) and e.key.get_name() == key_type:
+                if any(
+                    self._hostnames_equal(hostname, h) for h in e.hostnames
+                ) and e.key.get_name() == key_type:
                     # replace
                     e.key = entry[key_type]
                     found = True
