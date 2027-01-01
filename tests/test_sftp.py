@@ -30,11 +30,13 @@ import warnings
 from binascii import hexlify
 from io import StringIO
 from tempfile import mkstemp
+from unittest.mock import patch
 
 import pytest
 
 from paramiko.common import o777, o600, o666, o644
 from paramiko.sftp_attr import SFTPAttributes
+from paramiko.sftp_file import SFTPFile
 from paramiko.util import b, u
 from tests import requireNonAsciiLocale
 
@@ -161,6 +163,41 @@ class TestSFTP:
                 assert f.readline() == "second line\n"
         finally:
             sftp.remove(sftp.FOLDER + "/append.txt")
+
+    def test_append_when_stat_returns_none_size(self, sftp):
+        """
+        verify that opening and writing in append mode works when stat()
+        returns an SFTPAttributes with st_size=None.
+        """
+        path = sftp.FOLDER + "/append_none_size.txt"
+        try:
+            with patch.object(SFTPFile, "stat", return_value=SFTPAttributes()):
+                with sftp.open(path, "a") as f:
+                    assert f.tell() == 0
+                    f.write("hello\n")
+                    assert f.tell() == 6
+
+            with sftp.open(path, "rb") as f:
+                assert f.read() == b"hello\n"
+        finally:
+            sftp.remove(path)
+
+    def test_seek_end_when_stat_returns_none_size(self, sftp):
+        """
+        verify that seeking from SEEK_END falls back to 0 when stat() returns
+        an SFTPAttributes with st_size=None.
+        """
+        path = sftp.FOLDER + "/seek_none_size.txt"
+        try:
+            with sftp.open(path, "w") as f:
+                f.write("hello\n")
+
+            with patch.object(SFTPFile, "stat", return_value=SFTPAttributes()):
+                with sftp.open(path, "r") as f:
+                    f.seek(0, f.SEEK_END)
+                    assert f.tell() == 0
+        finally:
+            sftp.remove(path)
 
     def test_rename(self, sftp):
         """

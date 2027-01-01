@@ -530,7 +530,7 @@ class SFTPFile(BufferedFile):
 
     def _get_size(self):
         try:
-            return self.stat().st_size
+            return self.stat().st_size or 0
         except:
             return 0
 
