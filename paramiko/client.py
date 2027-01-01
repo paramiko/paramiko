@@ -81,7 +81,9 @@ class SSHClient(ClosingContextManager):
 
         This method can be called multiple times.  Each new set of host keys
         will be merged with the existing set (new replacing old if there are
-        conflicts).
+        conflicts for the same hostname and key type).  Keys loaded with
+        this method are checked before keys loaded via `load_host_keys`,
+        so a key here cannot be overridden by `load_host_keys`.
 
         If ``filename`` is left as ``None``, an attempt will be made to read
         keys from the user's local "known hosts" file, as used by OpenSSH,
@@ -113,7 +115,10 @@ class SSHClient(ClosingContextManager):
 
         This method can be called multiple times.  Each new set of host keys
         will be merged with the existing set (new replacing old if there are
-        conflicts).  When automatically saving, the last hostname is used.
+        conflicts for the same hostname and key type).  Note that keys
+        loaded via `load_system_host_keys` are checked first, so they
+        cannot be overridden by keys loaded with this method.  When
+        automatically saving, the last filename is used.
 
         :param str filename: the filename to read
 
