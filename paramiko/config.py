@@ -463,7 +463,12 @@ class SSHConfig:
         }
         # Do the thing with the stuff. One pass, so a literal %% is not
         # rescanned as the start of a token (e.g. %%h stays a literal %h).
-        tokens = ["%%"] + [t for t in sorted(replacements, key=len, reverse=True) if t in allowed_tokens]
+        token_names = [
+            t
+            for t in sorted(replacements, key=len, reverse=True)
+            if t in allowed_tokens
+        ]
+        tokens = ["%%"] + token_names
         token_re = re.compile("|".join(re.escape(t) for t in tokens))
 
         def substitute(match):
