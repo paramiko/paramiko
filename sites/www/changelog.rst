@@ -2,6 +2,9 @@
 Changelog
 =========
 
+- :bug:`-` `~paramiko.config.SSHConfig` now expands ``%%`` to a literal
+  percent sign in tokenized values, matching OpenSSH's ssh_config.
+
 - :feature:`-` Tidied up the `~paramiko.pkey.PKey` class tree and how it's used
   a little bit:
 
